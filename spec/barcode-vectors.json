@@ -1,0 +1,18 @@
+{
+  "_comment": "Shared test vectors. Both the drive builder (Python) and the TV app (Kotlin) must produce exactly these keys. A product matches a scan when their keys are equal.",
+  "vectors": [
+    { "input": "071234567890",        "key": "71234567890",  "why": "UPC-A: leading zeros dropped" },
+    { "input": "0071234567890",       "key": "71234567890",  "why": "Same product scanned as EAN-13" },
+    { "input": "00071234567890",      "key": "71234567890",  "why": "Same product as GTIN-14" },
+    { "input": " 0712-3456 7890\r\n", "key": "71234567890",  "why": "Whitespace, dashes and line endings ignored" },
+    { "input": "]E00071234567890",    "key": "71234567890",  "why": "AIM symbology prefix stripped" },
+    { "input": "6901234567892",       "key": "6901234567892","why": "EAN-13 with no leading zero" },
+    { "input": "bb-1023",             "key": "BB1023",       "why": "Store SKU: uppercased, punctuation dropped" },
+    { "input": "BB 1023",             "key": "BB1023",       "why": "Store SKU with a space" },
+    { "input": "0000",                "key": "0",            "why": "All zeros collapses to a single zero" },
+    { "input": "",                    "key": "",             "why": "Empty stays empty (never matches)" },
+    { "input": "--",                  "key": "",             "why": "Only punctuation is empty" },
+    { "input": "071234567890.0",      "key": "71234567890",  "why": "Excel turned the code into a decimal number" },
+    { "input": "7.1234567890E+10",    "key": "71234567890",  "why": "Excel scientific notation" }
+  ]
+}

@@ -1,0 +1,28 @@
+# Plugin/session scratch
+.anchor/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Drive builder output (never commit downloaded videos)
+out/
+*.mp4
+*.mkv
+*.webm
+*.part
