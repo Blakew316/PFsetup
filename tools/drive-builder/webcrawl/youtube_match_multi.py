@@ -27,13 +27,13 @@ def main(apply=False):
     brands = {bkey(r.brand): r.brand for r in db.records if r.brand}
     # channels that post one brand only: that brand is known even when a title doesn't name it
     single = {}
-    idx = os.path.join(HERE, "ch3", "_index.txt")
-    if os.path.exists(idx):
+    for idx in [os.path.join(HERE, d, "_index.txt") for d in ("ch3", "ch4")]:
+        if not os.path.exists(idx): continue
         for line in open(idx):
             p = line.strip().split("|")
             if len(p) >= 3 and p[2] and p[2].upper() != "MULTI": single[p[1]] = p[2]
     hits, stats = {}, collections.Counter()
-    for f in sorted(glob.glob(os.path.join(HERE, "ch3", "*.json"))):
+    for f in sorted(glob.glob(os.path.join(HERE, "ch3", "*.json")) + glob.glob(os.path.join(HERE, "ch4", "*.json"))):
         try: d = json.load(open(f))
         except Exception: continue
         if not isinstance(d, dict): continue
@@ -61,7 +61,7 @@ def main(apply=False):
                     code = re.sub(r"[^A-Z0-9]", "", (r.sku or "").upper())
                     if code and codes and code not in compact: continue  # the title names another item number
                     hits[id(r)] = (r, e, "medium", d.get("channel", "")); stats["name"] += 1
-    print(f"{len(need)} products without a video; {len(hits)} matched from {len(glob.glob(os.path.join(HERE, 'ch3', '*.json')))} channels "
+    print(f"{len(need)} products without a video; {len(hits)} matched from {len(glob.glob(os.path.join(HERE, 'ch3', '*.json'))) + len(glob.glob(os.path.join(HERE, 'ch4', '*.json')))} channels "
           f"({stats['sku']} by item number, {stats['name']} by brand + exact name)")
     import random; random.seed(1)
     for r, e, c, ch in random.sample(list(hits.values()), min(15, len(hits))):

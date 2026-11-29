@@ -59,10 +59,13 @@ def main():
     brands = {}
     for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "youtube_channels.txt")):
         if "|" in line: b, h = line.strip().split("|"); brands[h + ".json"] = b
-    for line in open(os.path.join(HERE, "ch3", "_index.txt")):
-        p = line.strip().split("|")
-        if len(p) >= 3: brands[p[1] + ".json"] = "" if p[2].upper() == "MULTI" else p[2]
-    files = glob.glob(os.path.join(HERE, "ch", "*.json")) + glob.glob(os.path.join(HERE, "ch3", "*.json"))
+    for d in ("ch3", "ch4"):
+        idx = os.path.join(HERE, d, "_index.txt")
+        if not os.path.exists(idx): continue
+        for line in open(idx):
+            p = line.strip().split("|")
+            if len(p) >= 3: brands[p[1] + ".json"] = "" if p[2].upper() == "MULTI" else p[2]
+    files = glob.glob(os.path.join(HERE, "ch", "*.json")) + glob.glob(os.path.join(HERE, "ch3", "*.json")) + glob.glob(os.path.join(HERE, "ch4", "*.json"))
     seen, n = set(), 0
     with open(OUT, "w") as out:
         for f in files:

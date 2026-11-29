@@ -14,6 +14,9 @@ def clean(rows):
     import sys as _s; _s.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
     from pf_builder.sources import normalize_gtin
     rows = [r for r in rows if r.get("name") and len(r["name"]) < 160]
+    # professional display (1.3G) and European items are not US consumer products
+    rows = [r for r in rows if not (r.get("section") and r["section"] != "Consumer Fireworks")
+            and not re.match(r"(?i)1\.3|F[234]|T[12]|P[12]", str(r.get("class") or ""))]
     # brand, category and search pages that look like a product page
     rows = [r for r in rows if not re.search(r"(?i)/(brands?|categor(y|ies)|collections|search|tags?)/[^/]+/?$", r.get("url", ""))]
     for r in rows:
