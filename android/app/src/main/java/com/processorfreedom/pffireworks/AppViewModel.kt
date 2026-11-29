@@ -54,6 +54,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         relayKey = BuildConfig.RELAY_KEY,
         scope = viewModelScope,
         onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
+        onScanWithFallback = { id, code, fb ->
+            // The drive's own file plays best; otherwise the catalogue demo starts at once (no second message).
+            if (findProduct(code) != null) onScan(ScanEvent(code, Origin.Phone), replyTo = id)
+            else onStream(id, fb.video, fb.kind, fb.name, fb.brand, fb.category)
+        },
         onLink = { id, code, video -> onLink(id, code, video) },
         onPlay = { id, video -> onPlayVideo(id, video) },
         onStream = { id, video, kind, name, brand, category -> onStream(id, video, kind, name, brand, category) },
@@ -159,6 +164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             put("code", video)
             put("found", product != null)
             if (product == null) put("reason", "cant-stream")
+            else { put("name", product.name); put("brand", product.brand); put("category", product.category) }
         })
         if (product == null) return
         _state.update {

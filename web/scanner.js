@@ -104,6 +104,38 @@ function tiles(bitmap) {
   });
 }
 
+// ---------- one camera for the whole visit ----------
+// Phones ask for camera permission each time a page *requests* the camera (iPhone Home Screen apps
+// especially). So the camera is requested once and the same stream is reused by every scanner:
+// after a result, when pairing, when reading a box, and when the app comes back to the front.
+// It is only requested again if the system closed it (e.g. the phone locked) or it was released.
+
+let shared = null;
+
+async function cameraStream() {
+  if (shared && shared.getVideoTracks().some((t) => t.readyState === "live")) return shared;
+  shared = null;
+  try {
+    shared = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+  } catch (err) {
+    throw Object.assign(new Error(err?.message || "Camera unavailable"), { kind: err?.name === "NotAllowedError" ? "denied" : "camera" });
+  }
+  const track = shared.getVideoTracks()[0];
+  if (track?.getCapabilities?.().focusMode?.includes("continuous")) {
+    track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+  }
+  return shared;
+}
+
+/** Turn the camera off for good (disconnecting, leaving): the next scan asks for it again. */
+export function releaseCamera() {
+  shared?.getTracks().forEach((t) => t.stop());
+  shared = null;
+}
+
 export class Scanner {
   /** `aim`: the on-screen box; only what is inside it is read, so other barcodes in view are ignored.
       `hold`: after a read, wait this long before reading anything else (one beep per box, not a burst). */
@@ -125,30 +157,17 @@ export class Scanner {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("This browser can't use the camera."), { kind: "unsupported" });
     this.detector ??= await createDetector();
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      });
-    } catch (err) {
-      throw Object.assign(new Error(err?.message || "Camera unavailable"), { kind: err?.name === "NotAllowedError" ? "denied" : "camera" });
-    }
-    const track = this.stream.getVideoTracks()[0];
-    if (track?.getCapabilities?.().focusMode?.includes("continuous")) {
-      track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
-    }
-    this.video.srcObject = this.stream;
+    this.stream = await cameraStream();
+    if (this.video.srcObject !== this.stream) this.video.srcObject = this.stream;
     await this.video.play().catch(() => {});
     this.running = true;
     this.#loop();
   }
 
+  /** Stop reading codes. The camera itself stays open for the next start (see cameraStream). */
   stop() {
     this.running = false;
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = null;
-    this.video.srcObject = null;
-    this.torchOn = false;
+    if (this.torchOn) this.toggleTorch();
   }
 
   /** Stop reading for `ms` (e.g. while a result is on screen). */

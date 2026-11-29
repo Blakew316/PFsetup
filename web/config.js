@@ -8,5 +8,7 @@ export const CONFIG = {
   readUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-read-inventory",
   // The shared product catalogue every store looks scans up in (read-only, public key).
   catalogUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/rest/v1/rpc/pf_lookup",
+  // The same catalogue as one file the phone keeps, so scans need no request at all.
+  catalogFileUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/storage/v1/object/public/pf-catalog/catalog.json",
   version: "0.5.0",
 };

@@ -66,3 +66,19 @@ export function buildCatalog(items: Item[]) {
   }
   return { products, codes, upcShared, skuDropped };
 }
+
+/**
+ * The same catalogue as one compact file for phones: they download it once (then only re-check it),
+ * keep it in memory and look scans up instantly, with no request per scan.
+ * products[i] = [name, brand, category, sku, video, kind]; codes[key] = i.
+ */
+export function compactCatalog(built: ReturnType<typeof buildCatalog>, syncedAt: string) {
+  const codes: Record<string, number> = {};
+  for (const c of built.codes) codes[c.key] = c.id - 1;
+  return {
+    format: 1,
+    synced_at: syncedAt,
+    products: built.products.map((p) => [p.name, p.brand, p.category, p.sku, p.video, p.kind]),
+    codes,
+  };
+}

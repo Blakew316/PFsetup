@@ -1,7 +1,7 @@
 // PF Fireworks: load the universal product catalogue into Supabase.
 //
 // POST (no body)  ->  reads the published products.json and replaces pf_products / pf_codes in one
-// transaction (pf_replace_catalog). Every store's phone then looks scans up with rpc/pf_lookup.
+// transaction (staged in chunks, then pf_stage_commit). Every store's phone then looks scans up with rpc/pf_lookup.
 // Safe to call by anyone holding the public key: it only ever reads our own published file, and it
 // refuses to run again within 10 minutes of the last load.
 //
@@ -15,7 +15,7 @@
 const CATALOG_URL = "https://blakew316.github.io/PFsetup/products.json";
 const MIN_GAP_MS = 10 * 60 * 1000;
 
-import { buildCatalog, type Item } from "./catalog.ts";
+import { buildCatalog, compactCatalog, type Item } from "./catalog.ts";
 
 async function rpc(name: string, body: unknown) {
   const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${name}`, {
@@ -28,7 +28,8 @@ async function rpc(name: string, body: unknown) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${name}: ${res.status} ${(await res.text()).slice(0, 300)}`);
-  return res.json();
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;   // a void function answers with an empty body
 }
 
 const reply = (status: number, body: unknown) =>
@@ -46,9 +47,30 @@ Deno.serve(async (req) => {
     const data = await res.json();
     const items: Item[] = Array.isArray(data?.products) ? data.products.filter((p: Item) => p && typeof p.n === "string") : [];
     if (items.length < 1000) return reply(502, { error: `products.json looks wrong (${items.length} products); nothing changed` });
-    const { products, codes, upcShared, skuDropped } = buildCatalog(items);
-    const done = await rpc("pf_replace_catalog", { p_products: products, p_codes: codes });
-    return reply(200, { ...done, version: data.version ?? null, upc_shared: upcShared, item_numbers_left_out: skuDropped });
+    const built = buildCatalog(items);
+    const { products, codes, upcShared, skuDropped } = built;
+    // In chunks: every API request is capped at 8 seconds. The swap happens only once all arrived.
+    const token = await rpc("pf_stage_begin", {});
+    const CHUNK = 4000;
+    for (let i = 0; i < Math.max(products.length, codes.length); i += CHUNK) {
+      await rpc("pf_stage_add", { p_token: token, p_products: products.slice(i, i + CHUNK), p_codes: codes.slice(i, i + CHUNK) });
+    }
+    const done = await rpc("pf_stage_commit", { p_token: token, p_products: products.length, p_codes: codes.length });
+    // The phones' copy: one public file, written only after the database swap succeeded.
+    const file = JSON.stringify(compactCatalog(built, new Date().toISOString()));
+    const up = await fetch(`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/pf-catalog/catalog.json`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        "Content-Type": "application/json",
+        "x-upsert": "true",
+        "cache-control": "max-age=300",
+      },
+      body: file,
+    });
+    if (!up.ok) return reply(500, { error: `catalogue file: ${up.status} ${(await up.text()).slice(0, 200)}`, ...done });
+    return reply(200, { ...done, version: data.version ?? null, upc_shared: upcShared, item_numbers_left_out: skuDropped,
+      phone_file_kb: Math.round(file.length / 1024) });
   } catch (e) {
     return reply(500, { error: String((e as Error).message ?? e) });
   }

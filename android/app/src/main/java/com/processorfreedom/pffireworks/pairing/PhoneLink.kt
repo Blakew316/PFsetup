@@ -30,6 +30,8 @@ class PhoneLink(
     private val relayKey: String,
     private val scope: CoroutineScope,
     private val onScan: (id: String, code: String) -> Unit,
+    /** A scan that carries the shared catalogue's demo: play it at once if the drive doesn't have the product. */
+    private val onScanWithFallback: ((id: String, code: String, fallback: StreamInfo) -> Unit)? = null,
     private val onLink: (id: String, code: String, video: String) -> Unit = { _, _, _ -> },
     private val onListRequest: () -> Unit = {},
     /** The phone read a box's name (no barcode) and picked the product: play this video. */
@@ -132,7 +134,16 @@ class PhoneLink(
                     }
                     "scan" -> {
                         val code = message.payload.string("code")?.trim().orEmpty()
-                        if (code.isNotEmpty() && code.length <= 64) onScan(message.payload.string("id").orEmpty(), code)
+                        val id = message.payload.string("id").orEmpty()
+                        val fallback = (message.payload["fallback"] as? kotlinx.serialization.json.JsonObject)?.let { f ->
+                            val video = f.string("video").orEmpty()
+                            if (video.isEmpty() || video.length > 512) null
+                            else StreamInfo(video, f.string("kind").orEmpty(), f.string("name").orEmpty().take(120),
+                                f.string("brand").orEmpty().take(60), f.string("category").orEmpty().take(60))
+                        }
+                        if (code.isNotEmpty() && code.length <= 64) {
+                            if (fallback != null && onScanWithFallback != null) onScanWithFallback.invoke(id, code, fallback) else onScan(id, code)
+                        }
                     }
                 }
             }
@@ -151,3 +162,6 @@ class PhoneLink(
         const val KEY_PAIRED = "paired"
     }
 }
+
+/** A demo from the shared catalogue, as the phone sends it. */
+data class StreamInfo(val video: String, val kind: String, val name: String, val brand: String, val category: String)

@@ -87,7 +87,15 @@ sub onPhoneMessage()
     if msg.event = "ping"
         sendHello()
     else if msg.event = "scan" and payload.code <> invalid
-        handleScan(payload.code.toStr(), payload.id)
+        ' payload.fallback: the shared catalogue's demo, played at once if this drive doesn't have the product
+        code = payload.code.toStr().trim()
+        if code <> "" and Len(code) <= 64 and findProduct(code) = invalid and type(payload.fallback) = "roAssociativeArray" and payload.fallback.video <> invalid
+            fb = payload.fallback
+            fb.id = payload.id
+            streamDemo(fb)
+        else
+            handleScan(payload.code.toStr(), payload.id)
+        end if
     else if msg.event = "link" and payload.code <> invalid and payload.video <> invalid
         ' staff matched an unknown barcode to a product on the phone: remember it and play it
         if m.byVideo.DoesExist(LCase(payload.video.toStr()))
@@ -146,7 +154,15 @@ sub streamDemo(payload as Object)
     direct = CreateObject("roRegex", "^https?://[^\s]+\.(mp4|m4v|mov|m3u8|mkv)(\?[^\s]*)?$", "i")
     ok = payload.kind <> invalid and payload.kind.toStr() = "url" and Len(url) <= 512 and direct.isMatch(url)
     if payload.id <> invalid
-        send("result", { id: payload.id.toStr(), code: url, found: ok, reason: "cant-stream" })
+        result = { id: payload.id.toStr(), code: url, found: ok }
+        if ok
+            if payload.name <> invalid then result.name = Left(payload.name.toStr(), 120)
+            if payload.brand <> invalid then result.brand = Left(payload.brand.toStr(), 60)
+            if payload.category <> invalid then result.category = Left(payload.category.toStr(), 60)
+        else
+            result.reason = "cant-stream"
+        end if
+        send("result", result)
     end if
     if not ok then return
     p = { url: url, rel: "", name: "", brand: "", category: "", facts: "", price: "" }

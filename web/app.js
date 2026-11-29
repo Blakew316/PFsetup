@@ -1,9 +1,10 @@
 // PF Fireworks phone scanner: pair with a store TV, then scan products with the camera.
 import { CONFIG } from "./config.js";
 import { Relay, newId, roomFromUrl, pollFromUrl } from "./relay.js";
-import { Scanner } from "./scanner.js";
+import { Scanner, releaseCamera } from "./scanner.js";
 import { findProduct, nameKey, matchKey } from "./match.js";
 import { restore, backupSoon } from "./durable.js";
+import { loadCatalog, catalogHit } from "./catalog.js";
 
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = document.body.dataset.mode === "demo" ? "pf.demo.history" : "pf.history";
@@ -38,6 +39,7 @@ const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform
 const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 $("version").textContent = `v${CONFIG.version}`;
 if (!DEMO) await restore(); // put back a pairing the browser cleared
+if (!DEMO) loadCatalog(); // in the background: scans use it as soon as it's ready
 const fromLink = DEMO ? null : roomFromUrl(location.href);
 if (fromLink) {
   store.room = fromLink;
@@ -146,7 +148,12 @@ document.addEventListener("visibilitychange", () => {
     const scanning = DEMO ? $("tv").hidden : (document.body.dataset.view === "pair" || store.room);
     if (scanning) scanner?.start().catch(() => {});
   }
-  else scanner?.stop();
+  else {
+    scanner?.stop();
+    // Android remembers the camera permission, so the camera can be switched off in the background.
+    // iPhones may ask again for a new camera request, so there it stays open (iOS pauses it anyway).
+    if (!IOS) releaseCamera();
+  }
 });
 
 function onMessage({ event, payload }) {
@@ -179,6 +186,8 @@ function handleResult(payload, entry) {
     remember(entry.code, shown.name, true, entry.streamed ? "" : entry.video || ""); // a streamed demo replays by scanning again
   } else if (entry.streamed) { // the TV couldn't play the catalogue video
     offerOnPhone(entry.streamed, "The TV couldn't play this demo");
+  } else if (payload.reason === "cant-stream" && entry.lookup) { // e.g. a YouTube demo on a Roku
+    entry.lookup.then((hit) => hit ? offerOnPhone(hit, "This TV can't play this demo") : setResult("missing", "No demo for this product", entry.code, ""));
   } else if (entry.lookup && !entry.catalogTried) {
     entry.catalogTried = true;
     notOnDrive(entry, payload);
@@ -206,20 +215,26 @@ function sendScan(code) {
     return;
   }
   const id = newId();
-  if (!relay?.send("scan", { id, code: clean })) {
+  // The phone's copy of the shared catalogue answers at once; the server only if it isn't loaded yet.
+  const local = catalogHit(clean);
+  const lookup = local !== undefined ? Promise.resolve(local) : lookupCatalog(clean);
+  // One message: the TV plays its own file if the drive has one, otherwise streams this right away.
+  const fallback = local && videoHref(local) ? { video: local.video, kind: local.kind, name: local.name, brand: local.brand || "", category: local.category || "" } : undefined;
+  if (!relay?.send("scan", fallback ? { id, code: clean, fallback } : { id, code: clean })) {
     outbox = { code: clean, at: Date.now() };
     setResult("waiting", "Connecting…", clean, "");
     return;
   }
-  setResult("waiting", "Sending to the TV", clean, "");
-  const lookup = lookupCatalog(clean);
+  // The name shows the moment the code is read; the TV's answer follows.
+  if (local) setResult("waiting", "Starting the demo", local.name, metaOf(local));
+  else setResult("waiting", "Sending to the TV", clean, "");
   const timer = setTimeout(async () => {
     pending.delete(id);
     const hit = await lookup;
     if (hit && videoHref(hit)) return offerOnPhone(hit, "TV not responding");
     setResult("missing", "TV not responding", hit?.name || clean, "Make sure the TV is on and showing PF Fireworks.");
   }, 5000);
-  pending.set(id, { code: clean, timer, frame: grabFrame(), lookup });
+  pending.set(id, { code: clean, timer, frame: grabFrame(), lookup, sentFallback: Boolean(fallback) });
 }
 
 // ---------- universal catalogue (Supabase): every barcode any store scans ----------
@@ -282,6 +297,21 @@ function offerOnPhone(hit, why) {
   a.hidden = !a.href;
 }
 
+// ---------- camera permission: ask once ----------
+// The browser, not the page, keeps the permission. Android Chrome remembers "Allow" for good.
+// iPhone Safari asks again on later visits unless the phone is set to allow the camera, so iPhones
+// get the exact setting to change, once.
+
+async function cameraTip() {
+  if (!IOS || DEMO || localStorage.getItem("pf.cameraTipShown")) return;
+  let state = "";
+  try { state = (await navigator.permissions?.query({ name: "camera" }))?.state || ""; } catch { /* not supported */ }
+  if (state === "granted") return; // already allowed for good
+  try { localStorage.setItem("pf.cameraTipShown", "1"); backupSoon(); } catch {}
+  $("camera-tip").hidden = false;
+}
+$("camera-tip-close").addEventListener("click", () => { $("camera-tip").hidden = true; });
+
 /** The camera frame at the moment of the scan: the box is in view, name and all. */
 function grabFrame() {
   const v = $("video");
@@ -304,6 +334,7 @@ async function startCamera(onCode, { hold = 2000, aim = true } = {}) {
   try {
     await scanner.start();
     $("torch").hidden = !scanner.canTorch;
+    cameraTip();
   } catch (err) {
     const text = err.kind === "denied"
       ? "Camera access is off. Allow it in Settings › Safari › Camera, then try again."
@@ -439,6 +470,7 @@ function buzz(pattern) { try { navigator.vibrate?.(pattern); } catch {} }
 
 function stopAll() {
   scanner?.stop();
+  releaseCamera();
   relay?.stop();
   relay = null;
   pending.forEach((p) => clearTimeout(p.timer));

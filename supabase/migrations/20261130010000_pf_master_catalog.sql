@@ -18,6 +18,8 @@ create table if not exists public.pf_codes (
   product_id  integer not null references public.pf_products(id) on delete cascade
 );
 
+create index if not exists pf_codes_product_id on public.pf_codes (product_id);
+
 create table if not exists public.pf_catalog_sync (
   id          integer primary key default 1 check (id = 1),
   synced_at   timestamptz,
@@ -57,8 +59,9 @@ create or replace function public.pf_replace_catalog(p_products jsonb, p_codes j
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare n_products integer; n_codes integer;
 begin
-  delete from public.pf_codes where true;     -- "where true": PostgREST sessions refuse an unqualified delete
-  delete from public.pf_products where true;
+  -- One step for both tables: deleting row by row re-checks every code for each product and times out.
+  -- Readers wait the few seconds this takes and then see the new catalogue (or the old one if it fails).
+  truncate public.pf_codes, public.pf_products;
   insert into public.pf_products (id, name, brand, sku, category, video, video_kind, confidence, aliases)
   select (e->>'id')::int, e->>'name', nullif(e->>'brand', ''), nullif(e->>'sku', ''), nullif(e->>'category', ''),
          nullif(e->>'video', ''), nullif(e->>'kind', ''), nullif(e->>'confidence', ''),
