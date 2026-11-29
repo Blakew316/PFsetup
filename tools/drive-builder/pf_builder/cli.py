@@ -439,7 +439,7 @@ def cmd_import_shopify(args) -> int:
 
     db = ProductDB.load(args.db)
     try:
-        records = crawl_shopify(args.store, args.source, PoliteFetcher(delay=args.delay),
+        records = crawl_shopify(args.store, args.source, PoliteFetcher(delay=args.delay, cache_dir=args.cache),
                                 details=not args.no_details, limit=args.limit)
     except Blocked as error:
         print(f"Stopped: {error}. Don't retry this site.", file=sys.stderr)
@@ -454,7 +454,7 @@ def cmd_import_woo(args) -> int:
 
     db = ProductDB.load(args.db)
     try:
-        records = crawl_woocommerce(args.site, args.brand, args.source, PoliteFetcher(delay=args.delay),
+        records = crawl_woocommerce(args.site, args.brand, args.source, PoliteFetcher(delay=args.delay, cache_dir=args.cache),
                                     pages=not args.no_pages, limit=args.limit)
     except Blocked as error:
         print(f"Stopped: {error}. Don't retry this site.", file=sys.stderr)
@@ -595,6 +595,7 @@ def parser() -> argparse.ArgumentParser:
     sh.add_argument("--delay", type=float, default=1.2, help="seconds between requests (minimum 1)")
     sh.add_argument("--limit", type=int, help="only the first N products")
     sh.add_argument("--no-details", action="store_true", help="listing only: no per-product requests (no barcodes)")
+    sh.add_argument("--cache", help="folder (outside the repo) to keep responses in, so re-runs don't refetch")
     sh.add_argument("--db", help="product database file")
     sh.set_defaults(func=cmd_import_shopify)
 
@@ -606,6 +607,7 @@ def parser() -> argparse.ArgumentParser:
     wo.add_argument("--delay", type=float, default=1.2, help="seconds between requests (minimum 1)")
     wo.add_argument("--limit", type=int, help="only the first N products")
     wo.add_argument("--no-pages", action="store_true", help="skip product pages (no demo videos)")
+    wo.add_argument("--cache", help="folder (outside the repo) to keep responses in, so re-runs don't refetch")
     wo.add_argument("--db", help="product database file")
     wo.set_defaults(func=cmd_import_woo)
 

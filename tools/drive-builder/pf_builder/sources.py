@@ -320,8 +320,12 @@ class PoliteFetcher:
     """
 
     def __init__(self, delay: float = 1.2, timeout: int = 30, opener: Callable[[str], tuple[int, bytes]] | None = None,
-                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+                 cache_dir: str | None = None):
         self.delay, self.timeout, self.sleep, self.clock = max(1.0, delay), timeout, sleep, clock
+        # Optional: keep successful responses on disk so a re-run doesn't ask the site again.
+        # Keep the cache outside the repository; it is raw site content.
+        self.cache_dir = cache_dir
         self.opener = opener or self._open
         self._last: dict[str, float] = {}
         self._robots: dict[str, object] = {}
@@ -342,7 +346,23 @@ class PoliteFetcher:
                 self.sleep(gap)
         self._last[host] = self.clock()
 
+    def _cache_path(self, url: str):
+        import hashlib
+        from pathlib import Path
+        return Path(self.cache_dir) / (hashlib.sha256(url.encode()).hexdigest()[:32] + ".txt")
+
     def _raw(self, url: str) -> str:
+        if self.cache_dir:
+            cached = self._cache_path(url)
+            if cached.exists():
+                return cached.read_text(encoding="utf-8")
+        text = self._get(url)
+        if self.cache_dir:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_text(text, encoding="utf-8")
+        return text
+
+    def _get(self, url: str) -> str:
         host = urllib.parse.urlsplit(url).netloc
         self._wait(host)
         status, data = self.opener(url)
@@ -553,7 +573,24 @@ def crawl_shopify(base: str, source: str, fetch: Fetch | None = None, details: b
             records.append(record)
         if i % 50 == 0:
             log(f"  {i} products read, {sum(1 for r in records if r.upcs)} with barcodes")
+    dropped = drop_shared_barcodes(records)
+    if dropped:
+        log(f"  {len(dropped)} barcodes are on several different products in this store (placeholders); dropped")
     return records
+
+
+def drop_shared_barcodes(records: list[Record]) -> set[str]:
+    """Remove barcodes one source puts on more than one product.
+
+    Stores fill the barcode field with placeholders (Flashing Fireworks has one code on
+    15 different cakes); such a code identifies none of them, so it is dropped from all.
+    """
+    from collections import Counter
+    counts = Counter(code for r in records for code in set(r.upcs))
+    shared = {code for code, n in counts.items() if n > 1}
+    for record in records:
+        record.upcs = [code for code in record.upcs if code not in shared]
+    return shared
 
 
 # ------------------------------------------------- WooCommerce maker sites

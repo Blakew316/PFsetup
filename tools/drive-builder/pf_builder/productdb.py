@@ -272,10 +272,15 @@ class ProductDB:
             # Exact name: same brand, or a product we know nothing else about yet. A
             # same-named item from another distributor with its own item number
             # ("Tornado", "Fiesta") is a different product.
+            # Nor is a second entry of the same list with its own item number: a maker that
+            # lists "Saturn Missile" five times means five products.
             keys = {name_key(n) for n in incoming.names()}
             brand = name_key(incoming.brand)
             for record in self.records:
                 if not keys & {name_key(n) for n in record.names()}:
+                    continue
+                if (incoming.sku and record.sku and match_key(incoming.sku) != match_key(record.sku)
+                        and set(incoming.sources) & set(record.sources)):
                     continue
                 if brand and name_key(record.brand) == brand:
                     existing = record

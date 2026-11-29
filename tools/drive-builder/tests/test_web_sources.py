@@ -314,3 +314,31 @@ def test_dc_list_gives_tnt_site_products_their_item_numbers(tmp_path):
     db = ProductDB.load(db_path)
     assert db.by_code("APE217").upcs == ["027736033607"]       # joined on exact name + brand
     assert db.by_code("OX797").sources == ["va-2026", "dc-2023"]
+
+
+def test_a_barcode_a_store_puts_on_several_products_is_a_placeholder():
+    from pf_builder.sources import drop_shared_barcodes
+    recs = [Record(name="Plum Crazy", upcs=["036000291452"]), Record(name="Catty Wampus", upcs=["036000291452"]),
+            Record(name="Cyclone", upcs=["816597926520", "036000291452"]), Record(name="Lost Souls", upcs=["841527154148"])]
+    assert drop_shared_barcodes(recs) == {"036000291452"}
+    assert [r.upcs for r in recs] == [[], [], ["816597926520"], ["841527154148"]]
+
+
+def test_one_makers_same_named_items_stay_separate_products(tmp_path):
+    db = ProductDB([], tmp_path / "db.csv")
+    for sku in ("LA16000D", "LA8000D", "LA500D"):
+        db.merge_checked(Record(name="Liberty Legend Firecracker", brand="Legend Fireworks", sku=sku, sources=["legend-site"]))
+    assert sorted(r.sku for r in db.records) == ["LA16000D", "LA500D", "LA8000D"]
+    assert all(r.upcs == [] for r in db.records)
+    # ...but another source naming the same product joins one of them
+    db.merge_checked(Record(name="Liberty Legend Firecracker", brand="Legend Fireworks", sources=["shop"]))
+    assert len(db.records) == 3
+
+
+def test_fetcher_cache_answers_repeat_requests_without_the_network(tmp_path):
+    site = FakeSite({"https://a.test/robots.txt": (200, ""), "https://a.test/x": (200, "x")})
+    get = PoliteFetcher(opener=site.open, sleep=site.sleep, clock=site.clock, cache_dir=str(tmp_path))
+    assert get("https://a.test/x") == "x"
+    again = PoliteFetcher(opener=site.open, sleep=site.sleep, clock=site.clock, cache_dir=str(tmp_path))
+    assert again("https://a.test/x") == "x"
+    assert site.calls == ["https://a.test/robots.txt", "https://a.test/x"]
