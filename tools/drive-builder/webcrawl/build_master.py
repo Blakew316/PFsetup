@@ -1,0 +1,181 @@
+"""The private master spreadsheet: every product we know, with codes, videos, retail and supplier prices.
+
+Joins the product database, the supplier price lists (prices read here only) and the web crawl.
+Writes to the scratchpad; nothing here is committed (prices and supplier costs stay private).
+"""
+import os, collections, csv, glob, json, re, statistics, sys
+from pathlib import Path
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+from pf_builder.productdb import name_key, GENERIC_WORDS
+from pf_builder.sources import canonical_brand, normalize_gtin, _clean_shop_name
+from pf_builder.pricelist import parse_pricelist, source_label
+
+HERE = Path(os.environ.get("PF_CRAWL_DIR", os.path.expanduser("~/.cache/pf-crawl")))
+UP = os.environ.get("PF_PRICELISTS", ".").rstrip("/") + "/"
+DB = str(Path(__file__).resolve().parents[1] / "pf_builder" / "data" / "products.csv")
+# Stores that sell by the case (wholesale); their prices are kept apart from shelf prices.
+CASE_STORES = {"wholesale.bigfireworks.com", "flashingfireworks.com", "wfboom.com", "uswholesalefireworks.com",
+               "americanwholesalefireworks.com", "wincofireworks.com"}
+
+def core(name):
+    k = name_key(re.sub(r"[®™©]", "", name or ""))
+    k = re.sub(r"\b\d+\s*(shots?|s|g|gram|grams|pk|pack|ct|count|pcs?|inch|in|mm)\b", " ", k)
+    k = re.sub(r"\bby [a-z ]+$", " ", k)
+    words = [w for w in k.split() if w not in GENERIC_WORDS and not re.fullmatch(r"\d+|case|cs|ea|each|piece", w)]
+    return " ".join(words)
+
+def brand_key(b):
+    k = name_key(canonical_brand(b or ""))
+    k = re.sub(r"\b(fireworks?|pyrotechnics?|pyro|inc|llc|co|company|brand)\b", " ", k).split()
+    return k[0] if k else ""
+
+def money(v):
+    try:
+        x = float(str(v).replace("$", "").replace(",", ""))
+        return x if 0 < x < 20000 else None
+    except Exception:
+        return None
+
+def main():
+    db = list(csv.DictReader(open(DB)))
+    import rows as staged
+    rows = staged.load(str(HERE / "out"))
+    for r in rows:
+        r["brand"] = staged.store_brand(r["store"], r.get("brand") or "")
+        r["name"] = staged.product_name(r["name"])
+    supplier = json.load(open(HERE / "supplier_prices.json"))
+    # price-list detail (shots, duration, description) by source label and item number
+    detail = {}
+    for f in sorted(glob.glob(UP + "*.xls*")):
+        if f.endswith("081-1.xlsx"): continue
+        label = source_label(Path(f))
+        for it in parse_pricelist(Path(f), source=label):
+            detail[(label, it.sku)] = it
+    # ---- index the database
+    by_code, by_core = {}, collections.defaultdict(list)
+    for i, r in enumerate(db):
+        for c in [r["sku"], *r["upcs"].split("|")]:
+            c = c.strip().upper()
+            if c: by_code.setdefault(c, i)
+        ck = core(r["name"])
+        if ck: by_core[ck].append(i)
+    # ---- attach crawl rows to database products, or cluster them as new products
+    attached = collections.defaultdict(list)
+    loose = []
+    for r in rows:
+        hit = None
+        for c in r.get("upcs") or []:
+            if c in by_code: hit = by_code[c]; break
+        if hit is None:
+            ck = core(r["name"])
+            cands = by_core.get(ck, []) if len(ck) >= 4 else []
+            rb = brand_key(r.get("brand"))
+            if rb: cands = [i for i in cands if not db[i]["brand"] or brand_key(db[i]["brand"]) == rb]
+            if len(cands) == 1: hit = cands[0]
+        if hit is None: loose.append(r)
+        else: attached[hit].append(r)
+    clusters, ckey = [], {}
+    for r in loose:
+        keys = [("u", c) for c in r.get("upcs") or []] + ([("n", brand_key(r.get("brand")), core(r["name"]))] if len(core(r["name"])) >= 3 else [])
+        if not keys: keys = [("x", r["url"])]
+        idx = next((ckey[k] for k in keys if k in ckey), None)
+        if idx is None: idx = len(clusters); clusters.append([])
+        clusters[idx].append(r)
+        for k in keys: ckey.setdefault(k, idx)
+    # ---- one output row per product
+    out = []
+    def assemble(base, web):
+        names = [base["name"]] if base else []
+        brand = (base or {}).get("brand", "") or next((canonical_brand(w["brand"]) for w in web if w.get("brand") and not re.fullmatch(r"[a-z]+", w["brand"])), "")
+        skus = [base["sku"]] if base and base["sku"] else []
+        codes = [c for c in (base["upcs"].split("|") if base else []) if c]
+        for w in web:
+            for c in w.get("upcs") or []:
+                if c not in codes: codes.append(c)
+        barcodes = [c for c in codes if normalize_gtin(c)]
+        other = [c for c in codes if not normalize_gtin(c)]
+        sources = (base["sources"].split("|") if base else [])
+        it = next((detail[(s.rsplit("-", 0)[0], skus[0])] for s in sources if skus and (s, skus[0]) in detail), None) if skus else None
+        if it is None and skus:
+            it = next((detail[(s, skus[0])] for s in sources if (s, skus[0]) in detail), None)
+        sup = "; ".join(f"{s.replace('pricelist-', '')}: {supplier[s][skus[0]]}" for s in sources if skus and s in supplier and skus[0] in supplier[s])
+        shelf = [(w["store"], money(w.get("price"))) for w in web if w["store"] not in CASE_STORES and money(w.get("price"))]
+        case = [(w["store"], money(w.get("price"))) for w in web if w["store"] in CASE_STORES and money(w.get("price"))]
+        videos = [base["video_url"]] if base and base["video_url"] else []
+        for w in web:
+            if w.get("video") and w["video"] not in videos: videos.append(w["video"])
+        shots = (it.shots if it and it.shots else "") or next((w["shots"] for w in web if w.get("shots")), "")
+        dur = (it.duration if it and it.duration else "") or next((w["duration"] for w in web if w.get("duration")), "")
+        desc = (it.description if it and it.description else "") or max((w.get("description") or "" for w in web), key=len, default="")
+        cat = (base or {}).get("category", "") or (it.category if it else "") or next((w["category"] for w in web if w.get("category")), "")
+        if not names: names = [_clean_shop_name(web[0]["name"])]
+        out.append({
+            "Brand": brand, "Product": names[0], "Item number": ", ".join(skus + [o for o in other if o not in skus]),
+            "Barcodes": ", ".join(barcodes), "Category": cat, "Shots": shots, "Duration": dur,
+            "Shelf price (low)": min(p for _, p in shelf) if shelf else "", "Shelf price (high)": max(p for _, p in shelf) if shelf else "",
+            "Shelf price (median)": round(statistics.median(p for _, p in shelf), 2) if shelf else "",
+            "Case price online (low)": min(p for _, p in case) if case else "",
+            "Supplier price (your price lists)": sup,
+            "Demo video": videos[0] if videos else "", "More videos": " ".join(videos[1:4]),
+            "Stores selling it": len({w["store"] for w in web}),
+            "Prices by store": "; ".join(f"{s}: {p:.2f}" for s, p in sorted(set(shelf + case))),
+            "Product page": next((w["url"] for w in web), ""), "Image": next((w["image"] for w in web if w.get("image")), ""),
+            "Description": re.sub(r"\s+", " ", desc)[:1000],
+            "Sources": ", ".join(dict.fromkeys(sources + [w["store"] for w in web])),
+        })
+    for i, r in enumerate(db): assemble(r, attached.get(i, []))
+    for c in clusters: assemble(None, c)
+    return out, len(rows), len(loose), len(clusters)
+
+def write(out, path, stats):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    book = openpyxl.Workbook(); ws = book.active; ws.title = "All products"
+    heads = list(out[0].keys()); ws.append(heads)
+    out.sort(key=lambda r: (r["Brand"] or "~", r["Product"].lower()))
+    for r in out: ws.append([r[h] for h in heads])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1C1C1E"); c.alignment = Alignment(wrap_text=True, vertical="top")
+    widths = {"Brand": 20, "Product": 34, "Item number": 14, "Barcodes": 30, "Category": 18, "Description": 60, "Prices by store": 50,
+              "Demo video": 44, "More videos": 40, "Product page": 40, "Image": 30, "Sources": 40, "Supplier price (your price lists)": 34}
+    for i, h in enumerate(heads, 1):
+        ws.column_dimensions[get_column_letter(i)].width = widths.get(h, 12)
+        for cell in ws.iter_cols(min_col=i, max_col=i, min_row=2):
+            for c in cell:
+                if h in ("Item number", "Barcodes"): c.number_format = "@"
+                if h.startswith(("Shelf", "Case")) and c.value != "": c.number_format = '"$"#,##0.00'
+                if h in ("Demo video", "Product page") and c.value:
+                    c.hyperlink = c.value; c.font = Font(color="0563C1", underline="single")
+    ws.freeze_panes = "C2"; ws.auto_filter.ref = ws.dimensions
+    s = book.create_sheet("Summary")
+    for row in stats: s.append(row)
+    s.column_dimensions["A"].width = 60; s.column_dimensions["B"].width = 14
+    for row in s.iter_rows():
+        if row[0].value and row[1].value is None: row[0].font = Font(bold=True)
+    book.save(path)
+
+if __name__ == "__main__":
+    out, nrows, nloose, nclusters = main()
+    n = len(out)
+    cnt = lambda f: sum(1 for r in out if f(r))
+    stats = [["PF Fireworks master product file", None], ["", ""],
+             ["Products", n], ["  with a retail barcode (UPC/EAN)", cnt(lambda r: r["Barcodes"])],
+             ["  with an item number", cnt(lambda r: r["Item number"])], ["  with a demo video", cnt(lambda r: r["Demo video"])],
+             ["  with a shelf price from a store", cnt(lambda r: r["Shelf price (low)"] != "")],
+             ["  with a case price online", cnt(lambda r: r["Case price online (low)"] != "")],
+             ["  with your supplier price", cnt(lambda r: r["Supplier price (your price lists)"])],
+             ["  with shot count", cnt(lambda r: r["Shots"])],
+             ["Barcodes in total", sum(len(r["Barcodes"].split(", ")) for r in out if r["Barcodes"])],
+             ["Brands", len({r["Brand"] for r in out if r["Brand"]})], ["", ""],
+             ["Web store listings read", nrows], ["  matched to a known product", nrows - nloose], ["  new products found only online", nclusters], ["", ""],
+             ["How to read this", None],
+             ["Shelf price: what online stores charge per item (low / median / high across stores).", None],
+             ["Case price online: wholesale sites that sell by the case.", None],
+             ["Supplier price: from your own price lists (FOB/FCA, usually per case). Private: never published.", None],
+             ["Barcodes: check-digit valid UPC/EAN codes; spot-check against a box before loading a POS.", None],
+             ["Sites that refused automated reading (robots.txt or 403) were skipped, not worked around.", None]]
+    path = HERE / "PF-Fireworks-Master.xlsx"
+    write(out, path, stats)
+    for r in stats[2:17]: print(r)
+    print("wrote", path)

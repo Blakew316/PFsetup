@@ -1,0 +1,68 @@
+"""Staged crawl rows -> product database records (codes, names, brands, demo videos; never prices).
+
+Rules:
+* A retail store's own SKU is not printed on the box, so only maker/distributor sites give item numbers.
+* A row needs a barcode (or a maker item number) to enter the database; name-only rows go to the master file only.
+* A barcode a store puts on more than one product, or a video it embeds on more than 3 products, is dropped.
+"""
+import os, collections, glob, json, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rows as staged
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+from pf_builder.productdb import ProductDB, Record
+from pf_builder.sources import _clean_shop_name, canonical_brand, normalize_gtin
+
+MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Legend Fireworks", "foxfireworks.com": "Fox Fireworks",
+          "www.redrhinofireworks.com": "Red Rhino Fireworks", "www.worldclassfireworks.com": "World Class Fireworks",
+          "www.boomwowfireworks.com": "Boom Wow Fireworks", "madoxfireworks.com": "Mad Ox Fireworks",
+          "cuttingedgefireworks.com": "Cutting Edge Fireworks", "skysongfireworks.com": "Skysong Fireworks",
+          "www.pandafireworks.com": "Panda Fireworks", "boomerfireworks.com": "Boomer Fireworks", "winda-fireworks.com": "Winda Fireworks",
+          "monkeymaniafireworks.com": "Monkey Mania Fireworks", "flashingfireworks.com": "", "dominatorfireworks.com": "Dominator Fireworks",
+          "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wincofireworks.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
+          "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": ""}
+
+def load_rows(paths):
+    for p in paths:
+        for line in open(p):
+            try: yield json.loads(line)
+            except Exception: pass
+
+def records(rows):
+    by_store = collections.defaultdict(list)
+    for r in rows: by_store[r["store"]].append(r)
+    out = []
+    for store, rs in by_store.items():
+        code_count = collections.Counter(c for r in rs for c in set(r.get("upcs") or []))
+        video_count = collections.Counter(r.get("video") for r in rs if r.get("video"))
+        maker = store in MAKERS
+        for r in rs:
+            sku = (r.get("sku") or "").strip().upper() if maker else ""
+            if sku and (not re.search(r"\d", sku) or len(sku) > 20): sku = ""
+            ups = [c for c in (normalize_gtin(u) for u in r.get("upcs") or []) if c and code_count[c] == 1]
+            if not ups and not sku: continue
+            name = _clean_shop_name(staged.product_name(r.get("name") or ""), sku)
+            name = re.sub(r"(?i)\s*[-–|(]?\s*\b(case|cs)\s*\d+\s*/\s*\d+\)?\s*$", "", name)  # "Kevin Case 2/1"
+            if len(name) < 2: continue
+            brand = staged.store_brand(store, r.get("brand") or "") or MAKERS.get(store, "")
+            video = r.get("video") or ""
+            if video and (video_count[video] > 3 or not re.search(r"youtu|vimeo|wistia|dropbox", video)): video = ""
+            label = "web-" + re.sub(r"^www\.|\.(com|net|us)$", "", store).replace(".", "-")
+            out.append(Record(name=name, brand=brand, sku=sku, upcs=ups, category=(r.get("category") or "").split(",")[0].strip(),
+                              video_url=video, video_title=name if video else "", video_channel=brand if video else "",
+                              confidence="high" if video else "", sources=[label]))
+    return out
+
+if __name__ == "__main__":
+    import rows as staged
+    paths = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "*.jsonl")))
+    recs = records(staged.load())
+    print(f"{len(recs)} records from {len(paths)} stores ({sum(1 for r in recs if r.upcs)} with barcodes, {sum(1 for r in recs if r.video_url)} with videos)")
+    if "--dry" in sys.argv: sys.exit(0)
+    db = ProductDB.load()
+    before, ups_before, conflicts = len(db.records), sum(len(r.upcs) for r in db.records), []
+    for i, rec in enumerate(recs, 1):
+        db.merge_checked(rec, conflicts)
+        if i % 2000 == 0: print(f"  {i} merged", flush=True)
+    db.save()
+    print(f"{len(db.records) - before} new products, {sum(len(r.upcs) for r in db.records) - ups_before} codes added, {len(conflicts)} conflicts left out")
+    open(os.path.join(os.path.dirname(__file__), "conflicts.txt"), "w").write("\n".join(conflicts))
