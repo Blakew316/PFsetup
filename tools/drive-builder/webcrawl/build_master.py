@@ -192,6 +192,15 @@ def main():
         })
     for i, r in enumerate(db): assemble(r, attached.get(i, []))
     for c in clusters: assemble(None, c)
+    # one spelling per brand, as in the database
+    sys.path.insert(0, str(Path(__file__).resolve().parent)) if "webcrawl" in str(Path(__file__)) else None
+    from unify_brands import key as _bk, PLACEHOLDERS as _ph
+    spell = {}
+    for brand_, n in collections.Counter(o["Brand"] for o in out if o["Brand"]).most_common():
+        spell.setdefault(_bk(brand_), brand_)
+    for o in out:
+        if o["Brand"]:
+            o["Brand"] = "" if _ph.match(o["Brand"].strip()) else spell.get(_bk(o["Brand"]), o["Brand"])
     return out, len(rows), len(loose), len(clusters)
 
 def write(out, path, stats):
