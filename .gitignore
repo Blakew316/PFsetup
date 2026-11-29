@@ -23,6 +23,7 @@ __pycache__/
 # Drive builder output (never commit downloaded videos)
 out/
 *.mp4
+!web/media/*.mp4
 *.mkv
 *.webm
 *.part
