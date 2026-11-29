@@ -72,7 +72,11 @@ end function
 
 function product(base, rel, name, codes, brand, category, price, shots, effects) as Object
     p = { rel: rel, url: base + "/" + rel, name: asText(name), brand: asText(brand), category: asText(category), price: asText(price), codes: [], facts: "" }
-    if codes <> invalid then for each c in codes : p.codes.push(c.toStr()) : end for
+    if codes <> invalid
+        for each c in codes
+            p.codes.push(c.toStr())
+        end for
+    end if
     facts = []
     if shots <> invalid and shots.toStr() <> "" then facts.push(shots.toStr() + " shots")
     if effects <> invalid and type(effects) = "roArray" and effects.count() > 0 then facts.push(effects.join(", "))

@@ -31,6 +31,7 @@ sub init()
     m.byKey = {}
     m.byVideo = {}
     m.playing = false
+    m.idleUrl = ""
 
     m.libraryTask = CreateObject("roSGNode", "LibraryTask")
     m.libraryTask.observeField("library", "onLibrary")
