@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -480,6 +481,35 @@ def cmd_import_catalog(args) -> int:
     return _merge_web_records(ProductDB.load(args.db), records, args.source)
 
 
+def cmd_import_pricelist(args) -> int:
+    """Merge supplier price lists (XLSX/XLS): item numbers, barcodes, categories and demo videos.
+    Prices are never read."""
+    from .pricelist import combine, parse_pricelist, source_label, write_master
+    from .productdb import ProductDB, Record
+
+    lists = []
+    for path in map(Path, args.files):
+        items = parse_pricelist(path, brand=args.brand or "", source=source_label(path))
+        print(f"  {source_label(path)}: {len(items)} products, {sum(1 for i in items if i.upcs)} with barcodes, "
+              f"{sum(1 for i in items if i.video)} with videos")
+        lists.append(items)
+    items = combine(lists)
+    if args.master:
+        write_master(items, Path(args.master))
+        print(f"Master spreadsheet: {args.master} ({len(items)} products)")
+    if args.no_db:
+        return 0
+    records = []
+    for item in items:
+        video = item.video if re.search(r"youtu\.?be|vimeo|dropbox", item.video or "", re.I) else ""
+        # case barcodes and the supplier's own code (e.g. CES100) identify the product too
+        codes = item.upcs + item.case_upcs + ([item.alt] if item.alt else [])
+        records.append(Record(name=item.name, brand=item.brand, sku=item.sku, upcs=codes,
+                              category=item.category, video_url=video, confidence="verified" if video else "",
+                              sources=sorted(set(item.source.split("; ")))))
+    return _merge_web_records(ProductDB.load(args.db), records, "price list")
+
+
 def cmd_import_links(args) -> int:
     """Merge barcodes that staff linked on the phone (pf-linked-barcodes.csv) into the database."""
     import csv as _csv
@@ -610,6 +640,14 @@ def parser() -> argparse.ArgumentParser:
     wo.add_argument("--cache", help="folder (outside the repo) to keep responses in, so re-runs don't refetch")
     wo.add_argument("--db", help="product database file")
     wo.set_defaults(func=cmd_import_woo)
+
+    pl = sub.add_parser("import-pricelist", help="merge supplier price lists (XLSX/XLS): codes, barcodes, videos")
+    pl.add_argument("files", nargs="+", help="price list spreadsheets")
+    pl.add_argument("--brand", help="brand for every row, when the file doesn't say")
+    pl.add_argument("--master", help="also write one combined master spreadsheet here")
+    pl.add_argument("--no-db", action="store_true", help="only write the master spreadsheet")
+    pl.add_argument("--db", help="product database file")
+    pl.set_defaults(func=cmd_import_pricelist)
 
     ct = sub.add_parser("import-catalog", help="merge a catalogue PDF listing '<item> • UPC : <code>' per product")
     ct.add_argument("files", nargs="+", help="catalogue PDFs (or their pdftotext -bbox-layout output)")
