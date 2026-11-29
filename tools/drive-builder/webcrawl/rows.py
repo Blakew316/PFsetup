@@ -66,7 +66,7 @@ def brand(raw: str) -> str:
 def product_name(raw: str) -> str:
     """Drop what stores tack on: "Pyro Tsunami | 25 Shot Aerial Repeater", "Kapow by Brothers"."""
     n = re.split(r"\s+\|\s+", raw or "")[0]
-    n = re.sub(r"(?i)^wholesale fireworks\s*[-–:]\s*", "", n)
+    n = re.sub(r"(?i)^wholesale firework(s)?( cases?)?\s*[-–:]\s*", "", n)
     n = re.sub(r"(?i)\s+(case|cs)(\s+\d+\s*/\s*\d+)?\s*$", "", n)
     n = re.sub(r"(?i)\s+by\s+(brothers|black cat|winda|raccoon|heavyweight|dominator|world class|legend|fox|cutting edge|[a-z]+ fireworks?)\b.*$", "", n)
     return n.strip()
