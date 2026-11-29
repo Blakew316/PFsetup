@@ -87,3 +87,19 @@ def test_combine_merges_lists_and_labels_never_use_file_names(tmp_path):
     (merged,) = combine([parse_pricelist(a, source="x"), parse_pricelist(b, source="y")])
     assert merged.upcs == ["705108523702"] and merged.video and merged.source == "x; y"
     assert source_label(Path("802b0467-Miracle_Stock_List_for_Joshua_Davis-20260714.xls")) == "pricelist-miracle-2026"
+
+
+def test_site_export_with_sku_gtin_and_audit_columns(tmp_path):
+    path = _book(tmp_path / "World_Class_Fireworks_-_Product_List.xlsx", {"Products": [
+        ["Product Name", "SKU / Item #", "UPC (12-digit)", "UPC Basis", "Case Code (GTIN-14)",
+         "Item # in Image File", "Cost", "Category", "Shots", "Video", "SKU Source", "SKU as Shown on Site"],
+        ["ICU", "80525315212", "805253152120", "Check digit calculated 2024", "10805253152127",
+         "KM1234", 99, "Finales", 25, "https://jakesfireworks.wistia.com/medias/19vm2o87b8",
+         "Product page 805253000000", "8.05253E+11"],
+    ]})
+    [item] = parse_pricelist(path)
+    assert item.brand == "World Class Fireworks" and item.name == "ICU"
+    assert item.upcs == ["805253152120"] and item.case_upcs == ["10805253152127"]
+    assert item.alt == "KM1234" and item.shots == "25"
+    assert item.video.startswith("https://jakesfireworks.wistia.com/")
+    assert "99" not in item.__dict__.values()

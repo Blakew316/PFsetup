@@ -21,7 +21,7 @@ FILE_BRANDS = [
     (r"space.?ranger", "Space Ranger Fireworks"), (r"miracle", "Miracle Fireworks"),
     (r"king.?cobra", "King Cobra Fireworks"), (r"jeeton", "Jeeton Fireworks"),
     (r"raccoon", "Raccoon Fireworks"), (r"winda", "Winda Fireworks"),
-    (r"usapricelist|skysong", "Skysong Fireworks"),
+    (r"usapricelist|skysong", "Skysong Fireworks"), (r"world.?class", "World Class Fireworks"),
 ]
 # Section headings inside a list that switch the brand for the rows below them.
 SECTION_BRANDS = [
@@ -43,7 +43,8 @@ SKU_BRANDS = [(r"^MM", "Monkey Mania Fireworks")]
 def _norm(value) -> str:
     return re.sub(r"[^a-z0-9#]", "", str(value or "").lower())
 
-ITEM = {"itemno", "itemnumber", "itemsno", "item#", "item", "stock#", "stockno", "itemno#"}
+ITEM = {"itemno", "itemnumber", "itemsno", "item#", "item", "stock#", "stockno", "itemno#",
+        "sku", "sku#", "skuitem#", "skuitemno"}
 NAME_FIRST = {"itemname", "name", "productname"}
 NAME_SECOND = {"description", "itemdescription", "descriptions"}
 CATEGORY = {"category", "itemcategory", "productcategory", "contents", "type"}
@@ -117,11 +118,11 @@ def _columns(header: list, sheet: str = "") -> dict[str, list[int]] | None:
     for i, cell in enumerate(header):
         h = _norm(cell)
         raw = str(cell or "").lower()
-        if not h:
-            continue
+        if not h or re.search(r"basis|source|notes|shownon", h):
+            continue  # audit-trail columns about another column ("UPC Basis", "SKU Source")
         if i == 0 and sheet and h == _norm(sheet) and sheet.upper() in SHEET_BRANDS:
             cols.setdefault("item", []).append(i)
-        elif h == "itemcode":
+        elif h == "itemcode" or h.startswith("item#inimage"):
             cols.setdefault("alt", []).append(i)
         elif h in ITEM or re.fullmatch(r"items?(no|number|#)\.?", h):
             cols.setdefault("item", []).append(i)
@@ -129,6 +130,8 @@ def _columns(header: list, sheet: str = "") -> dict[str, list[int]] | None:
             cols.setdefault("name1", []).append(i)
         elif h in NAME_SECOND:
             cols.setdefault("name2", []).append(i)
+        elif "gtin" in h or "casecode" in h:
+            cols.setdefault("case_upc", []).append(i)
         elif "upc" in h or "barcode" in h or "ean" == h:
             cols.setdefault("case_upc" if ("carton" in h or "case" in h) else "upc", []).append(i)
         elif "youtube" in h or "video" in h or h == "link":
@@ -187,14 +190,14 @@ def _title(name: str) -> str:
     for w in name.lower().split(" "):
         words.append(w if re.fullmatch(r"\d+[a-z']*s?|[a-z]?\d.*", w) else w[:1].upper() + w[1:])
     out = " ".join(words)
-    return re.sub(r"\b(Ii|Iii|Iv|Usa|Ufo|Tnt|Rgb|Diy)\b", lambda m: m.group(1).upper(), out)
+    return re.sub(r"\b(Ii|Iii|Iv|Usa|Ufo|Tnt|Rgb|Diy|Icu|Usa)\b", lambda m: m.group(1).upper(), out)
 
 def _video(text: str) -> str:
     m = re.search(r"https?://[^\s,;]+", text or "")
     if not m:
         return ""
     url = m.group(0)
-    return url if re.search(r"youtu\.?be|vimeo|dropbox", url, re.I) else ""
+    return url if re.search(r"youtu\.?be|vimeo|dropbox|wistia", url, re.I) else ""
 
 def file_brand(path: Path) -> str:
     stem = path.name.lower()

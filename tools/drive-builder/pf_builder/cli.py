@@ -501,7 +501,7 @@ def cmd_import_pricelist(args) -> int:
         return 0
     records = []
     for item in items:
-        video = item.video if re.search(r"youtu\.?be|vimeo|dropbox", item.video or "", re.I) else ""
+        video = item.video if re.search(r"youtu\.?be|vimeo|dropbox|wistia", item.video or "", re.I) else ""
         # case barcodes and the supplier's own code (e.g. CES100) identify the product too
         codes = item.upcs + item.case_upcs + ([item.alt] if item.alt else [])
         records.append(Record(name=item.name, brand=item.brand, sku=item.sku, upcs=codes,
