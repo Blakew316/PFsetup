@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -8,14 +11,14 @@ plugins {
 
 android {
     namespace = "com.processorfreedom.pffireworks"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.processorfreedom.pffireworks"
         minSdk = 26 // Android 8: every Google TV / Android TV box sold today
-        targetSdk = 35
+        targetSdk = 36 // Google Play requires the latest Android for new apps
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         // Phone pairing relay (Supabase Realtime broadcast) and the phone web app's address.
         // The publishable key is meant to ship in client apps; it grants no table access by itself.
@@ -24,8 +27,23 @@ android {
         buildConfigField("String", "PHONE_APP_URL", "\"${providers.gradleProperty("pf.phoneAppUrl").get()}\"")
     }
 
+    // Upload key for Google Play, kept OUTSIDE the repository: pass -Ppf.signing=/path/to/pf-upload.properties
+    // (storeFile, storePassword, keyAlias, keyPassword). Without it the release build is unsigned.
+    val signing = providers.gradleProperty("pf.signing").orNull?.let { path ->
+        Properties().apply { File(path).inputStream().use(::load) }
+    }
+    signingConfigs {
+        if (signing != null) create("upload") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
+            if (signing != null) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

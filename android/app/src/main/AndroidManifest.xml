@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Runs on Google TV / Android TV boxes, and also on Android tablets. -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- Google TV / Android TV only: phones use the scanner web app. Google Play lists it in the TV store. -->
+    <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- Reading videos from the USB drive. -->
