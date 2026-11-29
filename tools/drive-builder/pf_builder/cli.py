@@ -298,7 +298,7 @@ def parser() -> argparse.ArgumentParser:
     b.add_argument("drive", help=f"the USB drive (or its {LIBRARY_DIR} folder)")
     b.add_argument("--jobs", type=int, default=3, help="videos to download at once (default 3)")
     b.add_argument("--store-name", help="store name shown on the TV")
-    b.add_argument("--tagline", default="Scan any firework to watch it light up the sky")
+    b.add_argument("--tagline", default="Every product. Every demo. On demand.")
     b.add_argument("--prune", action="store_true", help="delete videos that aren't in the spreadsheet")
     b.add_argument("--keep-downloads", action="store_true", help="keep original downloads in .pf-cache")
     b.add_argument("--dry-run", action="store_true", help="only check the spreadsheet")

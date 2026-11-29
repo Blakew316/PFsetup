@@ -44,7 +44,7 @@ class Product:
 @dataclass
 class Store:
     name: str = "PF Fireworks"
-    tagline: str = "Scan any firework to watch it light up the sky"
+    tagline: str = "Every product. Every demo. On demand."
 
 
 @dataclass
