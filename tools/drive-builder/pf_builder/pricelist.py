@@ -241,6 +241,8 @@ def parse_pricelist(path: Path, brand: str = "", source: str = "") -> list[Item]
             name = get("name1") or get("name2")
             if not name or len(name) < 2:
                 continue
+            if len(name) > 200 or re.search(r"(?i)invoice amount|exchange rate|payment|deposit|terms and|inspection process", name):
+                continue  # the list's payment terms, not a product
             code = get("brand")
             row_brand = (BRAND_CODES.get(code.lower(), "") if code and len(code) <= 6 else code) if code else current_brand
             if code and not row_brand:

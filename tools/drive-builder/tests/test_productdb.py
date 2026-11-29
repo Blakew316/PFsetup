@@ -56,3 +56,18 @@ def test_strict_merge_uses_aliases_and_overrides_guessed_brands(tmp_path):
     assert len(db.records) == 2
     assert db.by_name("Blazing Eagle").sku == "1004366" and db.by_name("Blazing Eagle").video_url == "https://y/1"
     assert db.by_name("Mad Scientist").brand == "World Class Fireworks" and db.by_name("Mad Scientist").sku == "1004017"
+
+
+def test_lookups_follow_merges_and_outside_changes():
+    """The code/name indexes stay correct when records are merged, learn codes, or the list is replaced."""
+    from pf_builder.productdb import ProductDB, Record
+    db = ProductDB([Record(name="Kapow", brand="Brothers Pyrotechnics", sku="BP6040")])
+    assert db.by_code("BP6040").name == "Kapow"
+    db.merge_checked(Record(name="Kapow", brand="Brothers Pyrotechnics", upcs=["687985604005"], sku="BP6040"))
+    assert db.by_code("687985604005").name == "Kapow"
+    new = db.merge_checked(Record(name="Hit The Road Jack", brand="Brothers Pyrotechnics", upcs=["687985245819"]))
+    assert db.by_code("687985245819") is new
+    db.learn_code(new, "BP2458")
+    assert db.by_code("BP2458") is new
+    db.records = [Record(name="Other", sku="X100")]
+    assert db.by_code("BP6040") is None and db.by_code("X100").name == "Other"

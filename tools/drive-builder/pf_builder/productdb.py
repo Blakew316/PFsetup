@@ -121,12 +121,53 @@ class ProductDB:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(buffer.getvalue(), encoding="utf-8")
 
+    # ---- indexes ----------------------------------------------------------
+    # Code and name lookups were a scan of every record; a 10,000-product import then took
+    # hours. The indexes are rebuilt whenever the record list is replaced or changes length
+    # outside this class, and kept current by the merge methods below.
+    def _indexes(self) -> tuple[dict, dict, dict]:
+        if getattr(self, "_ix_list", None) is not self.records or self._ix_len != len(self.records):
+            self._codes: dict[str, list[Record]] = {}
+            self._names: dict[str, list[Record]] = {}
+            self._pos: dict[int, int] = {}
+            for i, r in enumerate(self.records):
+                self._pos[id(r)] = i
+                self._index(r)
+            self._ix_list, self._ix_len = self.records, len(self.records)
+        return self._codes, self._names, self._pos
+
+    def _index(self, r: Record) -> None:
+        for k in r.code_keys():
+            bucket = self._codes.setdefault(k, [])
+            if not any(x is r for x in bucket):
+                bucket.append(r)
+        for n in r.names():
+            bucket = self._names.setdefault(name_key(n), [])
+            if not any(x is r for x in bucket):
+                bucket.append(r)
+
+    def _reindex(self, r: Record, added: bool = False) -> None:
+        if getattr(self, "_ix_list", None) is not self.records:
+            return  # not built yet; the next lookup builds it
+        if added:
+            self._pos[id(r)] = len(self.records) - 1
+            self._ix_len = len(self.records)
+        self._index(r)
+
+    def _named(self, keys: set[str]) -> list[Record]:
+        """Records with one of these name keys, in database order."""
+        _, names, pos = self._indexes()
+        found = {id(r): r for k in keys for r in names.get(k, [])}
+        return sorted(found.values(), key=lambda r: pos.get(id(r), 1 << 30))
+
     # ---- lookups ----------------------------------------------------------
     def by_code(self, code: str) -> Record | None:
         key = match_key(code)
         if not key:
             return None
-        return next((r for r in self.records if key in r.code_keys()), None)
+        codes, _, pos = self._indexes()
+        hits = [r for r in codes.get(key, []) if key in r.code_keys()]
+        return min(hits, key=lambda r: pos.get(id(r), 1 << 30)) if hits else None
 
     def by_name(self, name: str, brand: str = "", cutoff: float = 0.88) -> Record | None:
         """Exact (normalized) name or alias first, then a close fuzzy match."""
@@ -184,6 +225,7 @@ class ProductDB:
         if existing is None:
             incoming.updated = today
             self.records.append(incoming)
+            self._reindex(incoming, added=True)
             return incoming
         for attr in ("brand", "sku", "category"):
             if not getattr(existing, attr) and getattr(incoming, attr):
@@ -200,6 +242,7 @@ class ProductDB:
             existing.video_channel = incoming.video_channel
             existing.confidence = incoming.confidence
         existing.updated = today
+        self._reindex(existing)
         return existing
 
     def merge_strict(self, incoming: Record) -> Record:
@@ -216,7 +259,7 @@ class ProductDB:
             brand = name_key(incoming.brand)
             # A brand on a record with no recorded source was guessed by the video lookup;
             # the maker's own data outranks it.
-            existing = next((r for r in self.records
+            existing = next((r for r in self._named(keys)
                              if keys & {name_key(n) for n in r.names()}
                              and (not brand or not r.brand or not r.sources or name_key(r.brand) == brand)), None)
             if existing is not None and brand and existing.brand and not existing.sources:
@@ -227,6 +270,7 @@ class ProductDB:
         if existing is None:
             incoming.updated = incoming.updated or date.today().isoformat()
             self.records.append(incoming)
+            self._reindex(incoming, added=True)
             return incoming
         for attr in ("brand", "sku", "category"):
             if not getattr(existing, attr) and getattr(incoming, attr):
@@ -244,6 +288,7 @@ class ProductDB:
         for src in incoming.sources:
             if src not in existing.sources:
                 existing.sources.append(src)
+        self._reindex(existing)
         return existing
 
     def merge_checked(self, incoming: Record, conflicts: list[str] | None = None) -> Record:
@@ -276,7 +321,7 @@ class ProductDB:
             # lists "Saturn Missile" five times means five products.
             keys = {name_key(n) for n in incoming.names()}
             brand = name_key(incoming.brand)
-            for record in self.records:
+            for record in self._named(keys):
                 if not keys & {name_key(n) for n in record.names()}:
                     continue
                 if (incoming.sku and record.sku and match_key(incoming.sku) != match_key(record.sku)
@@ -295,4 +340,5 @@ class ProductDB:
             return False
         record.upcs.append(code.strip())
         record.updated = date.today().isoformat()
+        self._reindex(record)
         return True

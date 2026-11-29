@@ -21,6 +21,9 @@ MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Lege
           "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wincofireworks.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
           "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": ""}
 
+# Maker sites whose "SKU" field holds something else (shot counts, internal ids)
+UNTRUSTED_SKUS = {"www.pandafireworks.com", "bellinofireworks.com"}
+
 def load_rows(paths):
     for p in paths:
         for line in open(p):
@@ -38,6 +41,8 @@ def records(rows):
         for r in rs:
             sku = (r.get("sku") or "").strip().upper() if maker else ""
             if sku and (not re.search(r"\d", sku) or len(sku) > 20): sku = ""
+            # shot counts and short shop numbers ("33", "300", "2025") are not item numbers
+            if sku and (store in UNTRUSTED_SKUS or (sku.isdigit() and len(sku) < 5) or re.search(r"-00$", sku)): sku = ""
             ups = [c for c in (normalize_gtin(u) for u in r.get("upcs") or []) if c and code_count[c] == 1]
             if not ups and not sku: continue
             name = _clean_shop_name(staged.product_name(r.get("name") or ""), sku)
