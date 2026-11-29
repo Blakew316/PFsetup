@@ -46,3 +46,13 @@ def test_fuzzy_name_never_crosses_sizes_or_counts(tmp_path):
     assert db.by_name("BMR RC 5 Ball Bang") is None
     assert db.by_name("Saturn Missles 25 Shot") is None
     assert db.by_name("Saturn Missles 100 shot").name == "Saturn Missiles 100 Shot"
+
+
+def test_strict_merge_uses_aliases_and_overrides_guessed_brands(tmp_path):
+    db = ProductDB([Record(name="Blazing Eagle", video_url="https://y/1"),
+                    Record(name="Mad Scientist", brand="Mad Ox Fireworks", video_url="https://y/2")], tmp_path / "db.csv")
+    db.merge_strict(Record(name="Blazin' Eagle", aliases=["Blazing Eagle"], brand="World Class Fireworks", sku="1004366", sources=["wc"]))
+    db.merge_strict(Record(name="Mad Scientist", brand="World Class Fireworks", sku="1004017", sources=["wc"]))
+    assert len(db.records) == 2
+    assert db.by_name("Blazing Eagle").sku == "1004366" and db.by_name("Blazing Eagle").video_url == "https://y/1"
+    assert db.by_name("Mad Scientist").brand == "World Class Fireworks" and db.by_name("Mad Scientist").sku == "1004017"

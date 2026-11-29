@@ -75,3 +75,12 @@ def test_maker_table_keeps_good_skus_and_drops_mangled_ones():
     recs = parse_product_table(tsv, "World Class Fireworks", "worldclass")
     assert [(r.name, r.sku, r.category) for r in recs] == [("Deranged", "1004001", "500 Gram Cakes"), ("Executioner", "", "Show Starters")]
     assert recs[0].aliases == ["Derranged"] and recs[0].brand == "World Class Fireworks"
+
+
+def test_eleven_digit_item_numbers_become_full_upcs():
+    from pf_builder.sources import parse_product_table, upc_check_digit
+    assert upc_check_digit("03600029145") == "2"  # textbook UPC-A example 036000291452
+    tsv = ("input_name\tstatus\tofficial_name\titem_number\tupc\ttype\n"
+           "Wreckless\tFOUND\tWreckless\t80525313129\t\tShow Starters\n")
+    rec = parse_product_table(tsv, "World Class Fireworks", "worldclass")[0]
+    assert rec.upcs == ["805253131293"] and rec.sku == "" and "upc-derived" in rec.sources

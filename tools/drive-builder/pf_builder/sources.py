@@ -200,6 +200,11 @@ def to_json(records: list[Record]) -> str:
 
 # ------------------------------------------------- manufacturer product tables
 
+def upc_check_digit(first11: str) -> str:
+    total = sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(first11))
+    return str((10 - total % 10) % 10)
+
+
 def parse_product_table(text: str, brand: str, source: str) -> list[Record]:
     """Rows of ``official_name, item_number, upc, type, shots, video_url`` read from a
     manufacturer's product pages (tab-separated, header row first). Scientific-notation
@@ -217,14 +222,17 @@ def parse_product_table(text: str, brand: str, source: str) -> list[Record]:
         if not name:
             continue
         sku = cells.get("item_number", "")
+        upc = re.sub(r"\D", "", cells.get("upc", ""))
         if re.search(r"[eE][+-]?\d", sku) or not re.search(r"\d", sku):
             sku = ""
-        upc = re.sub(r"\D", "", cells.get("upc", ""))
+        elif re.fullmatch(r"\d{11}", sku) and not upc:
+            # A UPC-A printed without its check digit (World Class lists "80525313129").
+            upc, sku = sku + upc_check_digit(sku), ""
         video = cells.get("video_url", "")
         record = Record(name=_title(name), brand=brand, sku=sku, upcs=[upc] if len(upc) >= 8 else [],
                         category=cells.get("type", ""), video_url=video,
                         video_title=name if video else "", confidence="verified" if video else "",
-                        sources=[source])
+                        sources=[source] + (["upc-derived"] if upc and not cells.get("upc") else []))
         alias = cells.get("input_name", "")
         if alias and alias.lower() != name.lower():
             record.aliases.append(alias)

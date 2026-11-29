@@ -191,11 +191,15 @@ class ProductDB:
         for code in [incoming.sku, *incoming.upcs]:
             existing = existing or (self.by_code(code) if code else None)
         if existing is None:
-            key = name_key(incoming.name)
+            keys = {name_key(n) for n in incoming.names()}
             brand = name_key(incoming.brand)
+            # A brand on a record with no recorded source was guessed by the video lookup;
+            # the maker's own data outranks it.
             existing = next((r for r in self.records
-                             if key in {name_key(n) for n in r.names()}
-                             and (not brand or not r.brand or name_key(r.brand) == brand)), None)
+                             if keys & {name_key(n) for n in r.names()}
+                             and (not brand or not r.brand or not r.sources or name_key(r.brand) == brand)), None)
+            if existing is not None and brand and existing.brand and not existing.sources:
+                existing.brand = incoming.brand
         if existing is None:
             incoming.updated = incoming.updated or date.today().isoformat()
             self.records.append(incoming)
