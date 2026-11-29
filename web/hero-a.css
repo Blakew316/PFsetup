@@ -1,0 +1,4 @@
+
+.hero{min-height:clamp(520px,72vh,760px);align-items:flex-end;justify-content:center;text-align:center;padding-bottom:clamp(56px,9vh,96px)}
+.hero-copy{max-width:none;padding:0}
+.hero h1{font-size:clamp(40px,6vw,80px);letter-spacing:-0.03em}

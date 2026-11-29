@@ -7,7 +7,8 @@ import { CONFIG } from "./config.js";
 import { createDetector } from "./scanner.js";
 import { startSky } from "./sky.js";
 
-const sky = startSky(document.getElementById("sky"), { band: [0.52, 0.96], rate: 1.6 });
+const skyCanvas = document.getElementById("sky");
+const sky = startSky(skyCanvas, { band: (skyCanvas.dataset.band || "0.52,0.96").split(",").map(Number), rate: 1.6 });
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "pf.upload";
@@ -349,7 +350,7 @@ function download(name, text, type) {
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(rows)); } catch {} }
 try {
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "[]");
-  if (Array.isArray(saved) && saved.length) { rows = saved; render(); $("file-name").textContent = "Your last upload"; }
+  if (Array.isArray(saved) && saved.length) { rows = saved; render(); $("file-name").textContent = "Last upload"; }
 } catch {}
 
 let toastTimer;
@@ -382,11 +383,11 @@ function renderPicked() {
   $("picked").hidden = picked.length === 0;
   $("thumbs").replaceChildren(...picked.map((p) => Object.assign(document.createElement("img"), { src: p.url, alt: "" })));
   const paper = picked.filter((p) => p.kind === "paperwork").length, boxes = picked.length - paper;
-  $("picked-text").textContent = [paper && `${paper} sheet or receipt photo${paper === 1 ? "" : "s"}`, boxes && `${boxes} box photo${boxes === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  $("picked-text").textContent = [paper && `${paper} sheet${paper === 1 ? "" : "s"}`, boxes && `${boxes} box${boxes === 1 ? "" : "es"}`].filter(Boolean).join(" · ");
   const btn = $("read-photos");
   const hasCode = $("access-code").value.trim().length > 0;
   btn.disabled = !picked.length || !hasCode;
-  btn.textContent = !picked.length ? "Add photos first" : !hasCode ? "Enter your access code above" : `Read ${picked.length} photo${picked.length === 1 ? "" : "s"}`;
+  btn.textContent = !picked.length || !hasCode ? "Read" : `Read ${picked.length} photo${picked.length === 1 ? "" : "s"}`;
 }
 
 $("read-photos").addEventListener("click", async () => {
@@ -427,7 +428,7 @@ async function readPhotos(files, kind, doneBefore = 0, total = files.length) {
 
   for (let start = 0; start < files.length; start += BATCH) {
     const batch = files.slice(start, start + BATCH);
-    status.textContent = `Reading photo${batch.length === 1 ? "" : "s"} ${doneBefore + start + 1}${batch.length > 1 ? `–${doneBefore + start + batch.length}` : ""} of ${total}… this takes about 20 seconds per batch`;
+    status.textContent = `Reading photo${batch.length === 1 ? "" : "s"} ${doneBefore + start + 1}${batch.length > 1 ? `–${doneBefore + start + batch.length}` : ""} of ${total}…`;
     $("progress-bar").style.width = `${Math.max(4, ((doneBefore + start) / total) * 100)}%`;
     const prepared = await Promise.all(batch.map(prepareImage));
     // Barcodes are decoded on this device, from the full-size photo: exact digits, no guessing.
@@ -442,7 +443,7 @@ async function readPhotos(files, kind, doneBefore = 0, total = files.length) {
       result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || `Error ${res.status}`);
     } catch (err) {
-      status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the photo service. Check the internet connection and try again." : err.message;
+      status.textContent = err.message === "Failed to fetch" ? "No connection. Try again." : err.message;
       return false;
     }
     for (const item of result.items || []) {

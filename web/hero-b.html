@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self' wss://huwcrbkplpudpsfczbyg.supabase.co https://huwcrbkplpudpsfczbyg.supabase.co; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PF Fireworks Upload</title>
+  <meta name="description" content="Upload your inventory to find demo videos and build your PF Fireworks drive.">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="PF Scanner">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="upload.css">
+  <link rel="stylesheet" href="hero-b.css">
+  <script type="module" src="upload.js"></script>
+</head>
+<body class="upload-page">
+  <header class="nav nav-float">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>PF Fireworks</span>
+    <nav class="nav-links"><a href="demo">Demo</a><a href="./">Scanner</a></nav>
+  </header>
+
+  <section class="hero">
+    <canvas class="hero-sky" id="sky" data-band="0.08,0.92" aria-hidden="true"></canvas>
+    <div class="hero-copy"><h1>PF Fireworks</h1><p class="tag">Inventory</p></div>
+  </section>
+
+  <main class="stage">
+    <div class="steps">
+      <section class="card step">
+        <span class="step-num">1</span>
+        <h3>Access code</h3>
+        <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX" aria-label="Access code from PF Fireworks">
+      </section>
+
+      <section class="card step">
+        <span class="step-num">2</span>
+        <h3>Photos</h3>
+        <div class="row">
+          <label class="btn file-btn">
+            <input type="file" id="photos-paper" accept="image/*" multiple>
+            Sheets
+          </label>
+          <label class="btn file-btn">
+            <input type="file" id="photos-boxes" accept="image/*" multiple>
+            Boxes
+          </label>
+        </div>
+        <div class="picked" id="picked" hidden>
+          <div class="thumbs" id="thumbs"></div>
+          <div class="picked-row">
+            <p class="picked-text" id="picked-text"></p>
+            <button class="text-btn" type="button" id="clear-photos">Clear</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card step">
+        <span class="step-num">3</span>
+        <h3>Light it up</h3>
+        <button class="btn primary" type="button" id="read-photos" disabled>Read</button>
+        <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
+        <p class="status" id="photo-status"></p>
+      </section>
+    </div>
+
+    <section class="card alt">
+      <div>
+        <h3>Spreadsheet</h3>
+      </div>
+      <div class="alt-action">
+        <label class="btn file-btn">
+          <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          Choose file
+        </label>
+        <p class="status" id="file-name"></p>
+      </div>
+    </section>
+
+    <section id="results" hidden>
+      <div class="results-head">
+        <h2 class="results-title">Products</h2>
+        <button class="btn primary" type="button" id="dl-xlsx-top">Download Excel</button>
+      </div>
+      <div class="stats" id="stats"></div>
+
+      <div class="segmented" role="tablist">
+        <button type="button" role="tab" data-filter="all" aria-selected="true">All</button>
+        <button type="button" role="tab" data-filter="missing" aria-selected="false">Needs video</button>
+        <button type="button" role="tab" data-filter="nocode" aria-selected="false">Needs barcode</button>
+        <button type="button" role="tab" data-filter="check" aria-selected="false">Check</button>
+      </div>
+
+      <ul class="list products" id="products"></ul>
+
+      <section class="group">
+        <h3 class="group-title">Download</h3>
+        <div class="row">
+          <button class="btn primary" type="button" id="dl-xlsx">Excel</button>
+          <button class="btn" type="button" id="dl-mac">Mac script</button>
+          <button class="btn" type="button" id="dl-win">Windows script</button>
+          <button class="btn" type="button" id="dl-csv">CSV</button>
+        </div>
+        <div class="howto">
+          <p>Plug in the USB stick, then run the script.</p>
+          <p>Mac: <code>bash ~/Downloads/pf-download-videos.sh</code></p>
+          <p>Windows: double-click it. If warned, More info, then Run anyway.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot">PF Fireworks · Processor Freedom</footer>
+
+  <dialog class="sheet" id="edit-sheet">
+    <form method="dialog" id="edit-form">
+      <h3 id="edit-name"></h3>
+      <p class="sheet-sub" id="edit-detail"></p>
+      <label class="field"><span class="label">Product name</span><input id="edit-title" autocomplete="off"></label>
+      <label class="field"><span class="label">Barcode (UPC)</span><input id="edit-upc" inputmode="numeric" autocomplete="off" placeholder="Scan or type the box barcode"></label>
+      <label class="field"><span class="label">Item number (SKU)</span><input id="edit-sku" autocapitalize="characters" autocomplete="off" placeholder="e.g. BP2453"></label>
+      <label class="field"><span class="label">Demo video link</span><input id="edit-video" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <a class="note left" id="edit-open" target="_blank" rel="noopener" hidden>Watch current video</a>
+      <div class="sheet-actions">
+        <button class="btn" value="cancel" formnovalidate type="submit">Cancel</button>
+        <button class="btn primary" value="save" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

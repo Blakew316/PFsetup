@@ -15,7 +15,6 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preload" href="fonts/inter-display-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="upload.css">
   <script type="module" src="upload.js"></script>
@@ -29,9 +28,7 @@
   <section class="hero">
     <canvas class="hero-sky" id="sky" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="kicker">Inventory</p>
       <h1>Every box on your shelf,<br><span>ready for the show.</span></h1>
-      <p class="hero-sub">Photograph your inventory sheets and boxes. We read the names, barcodes and item numbers, find each product's demo, and hand you a finished Excel file.</p>
     </div>
   </section>
 
@@ -40,22 +37,20 @@
       <section class="card step">
         <span class="step-num">1</span>
         <h3>Access code</h3>
-        <p class="step-sub">From your PF Fireworks rep. Saved on this device.</p>
         <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX" aria-label="Access code from PF Fireworks">
       </section>
 
       <section class="card step">
         <span class="step-num">2</span>
-        <h3>Add photos</h3>
-        <p class="step-sub">Up to 8 at a time. Keep the text sharp and the whole page in frame.</p>
-        <div class="stack">
-          <label class="btn file-btn block">
+        <h3>Photos</h3>
+        <div class="row">
+          <label class="btn file-btn">
             <input type="file" id="photos-paper" accept="image/*" multiple>
-            Inventory sheets or receipts
+            Sheets
           </label>
-          <label class="btn file-btn block">
+          <label class="btn file-btn">
             <input type="file" id="photos-boxes" accept="image/*" multiple>
-            Product boxes (barcodes)
+            Boxes
           </label>
         </div>
         <div class="picked" id="picked" hidden>
@@ -70,8 +65,7 @@
       <section class="card step">
         <span class="step-num">3</span>
         <h3>Light it up</h3>
-        <p class="step-sub">Takes about 20 seconds for every few photos.</p>
-        <button class="btn ember block" type="button" id="read-photos" disabled>Add photos first</button>
+        <button class="btn primary" type="button" id="read-photos" disabled>Read</button>
         <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
         <p class="status" id="photo-status"></p>
       </section>
@@ -79,13 +73,12 @@
 
     <section class="card alt">
       <div>
-        <h3>Already have a spreadsheet?</h3>
-        <p class="step-sub">Excel or CSV with product names, and barcodes or item numbers if you have them. Read on this device; never uploaded.</p>
+        <h3>Spreadsheet</h3>
       </div>
       <div class="alt-action">
         <label class="btn file-btn">
           <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-          Choose Excel or CSV
+          Choose file
         </label>
         <p class="status" id="file-name"></p>
       </div>
@@ -93,11 +86,8 @@
 
     <section id="results" hidden>
       <div class="results-head">
-        <div>
-          <p class="kicker">Your show</p>
-          <h2 class="results-title">Products</h2>
-        </div>
-        <button class="btn ember" type="button" id="dl-xlsx-top">Download Excel file</button>
+        <h2 class="results-title">Products</h2>
+        <button class="btn primary" type="button" id="dl-xlsx-top">Download Excel</button>
       </div>
       <div class="stats" id="stats"></div>
 
@@ -112,22 +102,19 @@
 
       <section class="group">
         <h3 class="group-title">Download</h3>
-        <div class="sheet-stack">
-          <button class="btn ember block" type="button" id="dl-xlsx">Download Excel file</button>
-          <button class="btn block" type="button" id="dl-win">Download script for Windows</button>
-          <button class="btn block" type="button" id="dl-mac">Download script for Mac (run in Terminal)</button>
-          <button class="btn block" type="button" id="dl-csv">Download product list (CSV)</button>
+        <div class="row">
+          <button class="btn primary" type="button" id="dl-xlsx">Excel</button>
+          <button class="btn" type="button" id="dl-mac">Mac script</button>
+          <button class="btn" type="button" id="dl-win">Windows script</button>
+          <button class="btn" type="button" id="dl-csv">CSV</button>
         </div>
         <div class="howto">
-          <p><strong>Mac:</strong> open Terminal and run <code>bash ~/Downloads/pf-download-videos.sh</code></p>
-          <p><strong>Windows:</strong> double-click the file. If Windows warns you, choose More info, then Run anyway.</p>
-          <p>Plug in the USB stick first: the script sets it up and puts the videos straight onto it. Without the stick, videos go to a PFFireworks folder on your Desktop; run the script again with the stick plugged in and they're copied over (nothing downloads twice).</p>
-          <p>Then eject the stick safely and plug it into the TV box.</p>
+          <p>Plug in the USB stick, then run the script.</p>
+          <p>Mac: <code>bash ~/Downloads/pf-download-videos.sh</code></p>
+          <p>Windows: double-click it. If warned, More info, then Run anyway.</p>
         </div>
       </section>
     </section>
-  </main>
-
   </main>
 
   <footer class="foot">PF Fireworks · Processor Freedom</footer>
