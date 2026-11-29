@@ -50,7 +50,9 @@ def records(rows):
             if len(name) < 2: continue
             brand = staged.store_brand(store, r.get("brand") or "") or MAKERS.get(store, "")
             video = r.get("video") or ""
-            if video and (video_count[video] > 3 or not re.search(r"youtu|vimeo|wistia|dropbox", video)): video = ""
+            # a maker's own hosted demo file is fine too (the drive builder downloads plain mp4s)
+            hosted = maker and re.search(r"\.mp4(\?|$)", video or "", re.I)
+            if video and (video_count[video] > 3 or not (re.search(r"youtu|vimeo|wistia|dropbox", video) or hosted)): video = ""
             label = "web-" + re.sub(r"^www\.|\.(com|net|us)$", "", store).replace(".", "-")
             out.append(Record(name=name, brand=brand, sku=sku, upcs=ups, category=(r.get("category") or "").split(",")[0].strip(),
                               video_url=video, video_title=name if video else "", video_channel=brand if video else "",
