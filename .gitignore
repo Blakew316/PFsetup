@@ -24,6 +24,7 @@ __pycache__/
 out/
 *.mp4
 !web/media/*.mp4
+!android/app/src/main/res/raw/*.mp4
 *.mkv
 *.webm
 *.part

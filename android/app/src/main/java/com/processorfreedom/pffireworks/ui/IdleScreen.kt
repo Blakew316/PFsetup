@@ -24,11 +24,11 @@ import com.processorfreedom.pffireworks.ui.theme.PF
 import com.processorfreedom.pffireworks.ui.theme.Space
 import com.processorfreedom.pffireworks.ui.theme.Type
 
-/** The attract screen: a quiet fireworks sky, one line, the store's name. */
+/** The attract screen: the fireworks film, one line, the store's name. */
 @Composable
 fun IdleScreen(state: UiState, animate: Boolean = true) {
     Box(Modifier.fillMaxSize()) {
-        FireworksSky(Modifier.fillMaxSize(), intensity = 1f, animate = animate, launchBand = 0.6f..0.9f)
+        IdleBackdrop(animate)
 
         Column(Modifier.fillMaxSize().padding(Space.Edge)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
