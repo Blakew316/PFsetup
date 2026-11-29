@@ -105,6 +105,9 @@ sub onPhoneMessage()
         rel = LCase(payload.video.toStr())
         if m.byVideo.DoesExist(rel) then p = m.byVideo[rel]
         respond(p, payload.video.toStr(), payload.id)
+    else if msg.event = "stream" and payload.video <> invalid
+        ' a demo from the shared catalogue (not on this drive): play it if it's a plain video file
+        streamDemo(payload)
     else if msg.event = "list"
         sendProducts()
     end if
@@ -136,6 +139,23 @@ sub respond(p as Dynamic, code as String, replyTo as Dynamic)
     end if
 end sub
 
+' Roku plays video files (mp4 / HLS / mkv) but not YouTube or Vimeo pages: for those it says so at
+' once and the phone offers the video itself.
+sub streamDemo(payload as Object)
+    url = payload.video.toStr()
+    direct = CreateObject("roRegex", "^https?://[^\s]+\.(mp4|m4v|mov|m3u8|mkv)(\?[^\s]*)?$", "i")
+    ok = payload.kind <> invalid and payload.kind.toStr() = "url" and Len(url) <= 512 and direct.isMatch(url)
+    if payload.id <> invalid
+        send("result", { id: payload.id.toStr(), code: url, found: ok, reason: "cant-stream" })
+    end if
+    if not ok then return
+    p = { url: url, rel: "", name: "", brand: "", category: "", facts: "", price: "" }
+    if payload.name <> invalid then p.name = Left(payload.name.toStr(), 120)
+    if payload.brand <> invalid then p.brand = Left(payload.brand.toStr(), 60)
+    if payload.category <> invalid then p.category = Left(payload.category.toStr(), 60)
+    play(p)
+end sub
+
 function findProduct(code as String) as Dynamic
     k = pfMatchKey(code)
     if k = "" then return invalid
@@ -159,7 +179,15 @@ sub play(p as Object)
     content = CreateObject("roSGNode", "ContentNode")
     content.url = p.url
     content.title = p.name
-    if LCase(Right(p.url, 4)) = ".mkv" then content.streamFormat = "mkv" else content.streamFormat = "mp4"
+    path = LCase(p.url)
+    if Instr(1, path, "?") > 0 then path = Left(path, Instr(1, path, "?") - 1)
+    if Right(path, 4) = ".mkv"
+        content.streamFormat = "mkv"
+    else if Right(path, 5) = ".m3u8"
+        content.streamFormat = "hls"
+    else
+        content.streamFormat = "mp4"
+    end if
     m.demo.content = content
     m.demo.visible = true
     m.demo.control = "play"

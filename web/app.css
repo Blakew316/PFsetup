@@ -199,7 +199,8 @@ body.app {
 .app .link-btn { margin-top: 12px; }
 
 .app .paste { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-top: 16px; }
-.app .paste[hidden] { display: none !important; }
+.app .paste[hidden], .app .link-btn[hidden] { display: none !important; }
+.app a.link-btn { display: inline-flex; text-decoration: none; }
 .app input { background: var(--glass-2); border: 0.5px solid var(--edge); border-radius: 14px; min-height: 44px; font-size: 16px; }
 
 /* Recent scans */

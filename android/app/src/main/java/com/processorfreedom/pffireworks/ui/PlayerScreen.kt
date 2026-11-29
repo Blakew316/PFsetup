@@ -67,6 +67,8 @@ fun PlayerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (uri != null && !LocalInspectionMode.current) {
             VideoSurface(uri, playId, muted = muted || showcase, onEnded = onEnded, onFailed = onFailed, onProgress = { progress = it })
+        } else if (product.youtube.isNotEmpty() && !LocalInspectionMode.current) {
+            YouTubeSurface(product.youtube, playId, muted = muted || showcase, onEnded = onEnded, onFailed = onFailed)
         }
 
         // Soft scrim only where text sits; the video stays untouched above it.

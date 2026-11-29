@@ -35,7 +35,9 @@ fun PFRoot(
                 Stage.Idle -> IdleScreen(state, animate)
                 is Stage.Playing -> PlayerScreen(
                     product = stage.product,
-                    uri = state.library?.let { lib -> runCatching { lib.uriFor(stage.product) }.getOrNull() },
+                    uri = if (stage.product.stream.isNotEmpty()) android.net.Uri.parse(stage.product.stream)
+                        else if (stage.product.youtube.isNotEmpty()) null
+                        else state.library?.let { lib -> runCatching { lib.uriFor(stage.product) }.getOrNull() },
                     playId = stage.playId,
                     showcase = stage.showcase,
                     muted = state.muted,

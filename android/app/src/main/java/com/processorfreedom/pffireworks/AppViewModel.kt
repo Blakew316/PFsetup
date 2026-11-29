@@ -56,6 +56,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
         onLink = { id, code, video -> onLink(id, code, video) },
         onPlay = { id, video -> onPlayVideo(id, video) },
+        onStream = { id, video, kind, name, brand, category -> onStream(id, video, kind, name, brand, category) },
         onListRequest = { sendProductList() },
         hello = {
             buildJsonObject {
@@ -146,6 +147,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         respond(product, ScanEvent(video, Origin.Phone), replyTo)
     }
 
+    /**
+     * A demo from the shared catalogue, for a product this drive doesn't have. Plays with or without a drive:
+     * https video files go to the normal player, YouTube ids to YouTube's embedded player. Anything else
+     * (Vimeo / Wistia pages) is refused straight away so the phone can offer the video itself.
+     */
+    private fun onStream(replyTo: String, video: String, kind: String, name: String, brand: String, category: String) {
+        val product = streamProduct(video, kind, name, brand, category)
+        phone.send("result", buildJsonObject {
+            put("id", replyTo)
+            put("code", video)
+            put("found", product != null)
+            if (product == null) put("reason", "cant-stream")
+        })
+        if (product == null) return
+        _state.update {
+            it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false,
+                notice = null, pairing = it.pairing.copy(open = false), lastScanAtMs = System.currentTimeMillis())
+        }
+    }
+
     fun onScan(event: ScanEvent, replyTo: String? = null) = respond(findProduct(event.code), event, replyTo)
 
     private fun respond(product: com.processorfreedom.pffireworks.library.Product?, event: ScanEvent, replyTo: String?) {
@@ -227,5 +248,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val KEY_MUTED = "muted"
         fun scanFromKeyboard(code: String) = ScanEvent(code, Origin.Scanner)
+    }
+}
+
+private val YOUTUBE_ID = Regex("^[\\w-]{11}$")
+private val VIDEO_FILE = Regex("^https://[^\\s]+\\.(mp4|m4v|mov|mkv|webm)(\\?[^\\s]*)?$", RegexOption.IGNORE_CASE)
+
+/** The catalogue video as something this TV can play, or null. */
+internal fun streamProduct(video: String, kind: String, name: String, brand: String, category: String): com.processorfreedom.pffireworks.library.Product? {
+    val title = name.ifBlank { "Demo" }
+    return when {
+        kind == "youtube" && YOUTUBE_ID.matches(video) ->
+            com.processorfreedom.pffireworks.library.Product(emptyList(), title, "", brand, category, youtube = video)
+        kind == "url" && VIDEO_FILE.matches(video) ->
+            com.processorfreedom.pffireworks.library.Product(emptyList(), title, "", brand, category, stream = video)
+        else -> null
     }
 }

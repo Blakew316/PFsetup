@@ -34,6 +34,8 @@ class PhoneLink(
     private val onListRequest: () -> Unit = {},
     /** The phone read a box's name (no barcode) and picked the product: play this video. */
     private val onPlay: (id: String, video: String) -> Unit = { _, _ -> },
+    /** A demo from the shared catalogue (the drive doesn't have this product). */
+    private val onStream: (id: String, video: String, kind: String, name: String, brand: String, category: String) -> Unit = { _, _, _, _, _, _ -> },
     private val hello: () -> JsonObject,
 ) {
     enum class Status { Off, Connecting, Online }
@@ -121,6 +123,12 @@ class PhoneLink(
                     "play" -> {
                         val video = message.payload.string("video").orEmpty()
                         if (video.isNotEmpty() && video.length <= 512) onPlay(message.payload.string("id").orEmpty(), video)
+                    }
+                    "stream" -> {
+                        val p = message.payload
+                        val video = p.string("video").orEmpty()
+                        if (video.isNotEmpty() && video.length <= 512) onStream(p.string("id").orEmpty(), video, p.string("kind").orEmpty(),
+                            p.string("name").orEmpty().take(120), p.string("brand").orEmpty().take(60), p.string("category").orEmpty().take(60))
                     }
                     "scan" -> {
                         val code = message.payload.string("code")?.trim().orEmpty()

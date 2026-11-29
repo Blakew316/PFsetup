@@ -16,6 +16,10 @@ data class Product(
     val description: String = "",
     val effects: List<String> = emptyList(),
     val duration: Double? = null,
+    /** A demo from the shared catalogue instead of the drive: an https video file (mp4 / HLS), … */
+    val stream: String = "",
+    /** … or a YouTube video id, played in YouTube's own embedded player. */
+    val youtube: String = "",
 ) {
     val keys: Set<String> get() = codes.map(Barcode::matchKey).filter { it.isNotEmpty() }.toSet()
 }

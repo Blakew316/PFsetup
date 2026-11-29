@@ -2,7 +2,7 @@
 import { CONFIG } from "./config.js";
 import { Relay, newId, roomFromUrl, pollFromUrl } from "./relay.js";
 import { Scanner } from "./scanner.js";
-import { findProduct, nameKey } from "./match.js";
+import { findProduct, nameKey, matchKey } from "./match.js";
 import { restore, backupSoon } from "./durable.js";
 
 const $ = (id) => document.getElementById(id);
@@ -167,23 +167,34 @@ function onMessage({ event, payload }) {
     if (!entry) return;
     clearTimeout(entry.timer);
     pending.delete(payload.id);
-    if (payload.found) {
-      setResult("playing", "Playing on TV", payload.name, [payload.brand, payload.category].filter(Boolean).join(" · ") || entry.code);
-      remember(entry.code, payload.name, true, entry.video || "");
-    } else if (payload.reason === "no-drive") {
-      setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
-    } else {
-      if (!DEMO && entry.frame && !entry.autoTried) {
-        autoIdentify(entry.code, entry.frame);
-      } else {
-        setResult("missing", "No demo for this product", entry.code, "");
-        if (!DEMO) { linkingCode = entry.code; $("link-btn").hidden = false; }
-        remember(entry.code, null, false);
-        buzz([15, 60, 15]);
-      }
-    }
-    renderStatus();
+    handleResult(payload, entry);
   }
+}
+
+/** What the TV said about one scan (or play / stream request). */
+function handleResult(payload, entry) {
+  if (payload.found) {
+    const shown = entry.streamed || payload; // a streamed demo: the TV doesn't repeat the name
+    setResult("playing", "Playing on TV", shown.name, [shown.brand, shown.category].filter(Boolean).join(" · ") || entry.code);
+    remember(entry.code, shown.name, true, entry.streamed ? "" : entry.video || ""); // a streamed demo replays by scanning again
+  } else if (entry.streamed) { // the TV couldn't play the catalogue video
+    offerOnPhone(entry.streamed, "The TV couldn't play this demo");
+  } else if (entry.lookup && !entry.catalogTried) {
+    entry.catalogTried = true;
+    notOnDrive(entry, payload);
+  } else if (payload.reason === "no-drive") {
+    setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
+  } else {
+    if (!DEMO && entry.frame && !entry.autoTried) {
+      autoIdentify(entry.code, entry.frame);
+    } else {
+      setResult("missing", "No demo for this product", entry.code, "");
+      if (!DEMO) { linkingCode = entry.code; $("link-btn").hidden = false; }
+      remember(entry.code, null, false);
+      buzz([15, 60, 15]);
+    }
+  }
+  renderStatus();
 }
 
 function sendScan(code) {
@@ -201,11 +212,74 @@ function sendScan(code) {
     return;
   }
   setResult("waiting", "Sending to the TV", clean, "");
-  const timer = setTimeout(() => {
+  const lookup = lookupCatalog(clean);
+  const timer = setTimeout(async () => {
     pending.delete(id);
-    setResult("missing", "TV not responding", clean, "Make sure the TV is on and showing PF Fireworks.");
+    const hit = await lookup;
+    if (hit && videoHref(hit)) return offerOnPhone(hit, "TV not responding");
+    setResult("missing", "TV not responding", hit?.name || clean, "Make sure the TV is on and showing PF Fireworks.");
   }, 5000);
-  pending.set(id, { code: clean, timer, frame: grabFrame() });
+  pending.set(id, { code: clean, timer, frame: grabFrame(), lookup });
+}
+
+// ---------- universal catalogue (Supabase): every barcode any store scans ----------
+// The TV's own drive is asked first (a local file plays best). If the drive doesn't have it, the
+// shared catalogue usually does: the TV streams the demo, or the phone plays it if the TV can't.
+
+/** The product for a barcode from the shared catalogue, or null. Never throws. */
+async function lookupCatalog(code) {
+  const key = matchKey(code);
+  if (!key) return null;
+  try {
+    const res = await fetch(CONFIG.catalogUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: CONFIG.relayKey, Authorization: `Bearer ${CONFIG.relayKey}` },
+      body: JSON.stringify({ p_key: key }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const hit = await res.json();
+    return hit && hit.name ? hit : null;
+  } catch { return null; }
+}
+
+/** A web address for a catalogue video, or "" (only YouTube ids and http(s) links are trusted). */
+function videoHref(hit) {
+  if (hit.kind === "youtube" && /^[\w-]{11}$/.test(hit.video || "")) return `https://www.youtube.com/watch?v=${hit.video}`;
+  if (hit.kind === "url" && /^https?:\/\//i.test(hit.video || "")) return hit.video;
+  return "";
+}
+
+const metaOf = (hit) => [hit.brand, hit.category].filter(Boolean).join(" · ");
+
+async function notOnDrive(entry, payload) {
+  const hit = await entry.lookup;
+  if (hit && videoHref(hit)) return streamOnTv(hit, entry.code);
+  if (hit) { // known product, no demo video anywhere yet
+    setResult("missing", "No demo video yet", hit.name, metaOf(hit) || entry.code);
+    remember(entry.code, hit.name, false);
+    return;
+  }
+  // not in the catalogue either: carry on as before (read the box, or link it by hand)
+  handleResult({ ...payload, id: undefined }, { ...entry, catalogTried: true });
+}
+
+function streamOnTv(hit, code) {
+  const id = newId();
+  if (!relay?.send("stream", { id, video: hit.video, kind: hit.kind, name: hit.name, brand: hit.brand || "", category: hit.category || "" })) {
+    return offerOnPhone(hit, "Not connected to the TV");
+  }
+  setResult("waiting", "Starting the demo", hit.name, metaOf(hit));
+  // TV apps from before the shared catalogue ignore "stream": then the phone offers the video itself.
+  const timer = setTimeout(() => { pending.delete(id); offerOnPhone(hit, "This TV can't stream demos yet"); }, 6000);
+  pending.set(id, { code, video: hit.video, timer, autoTried: true, catalogTried: true, streamed: hit });
+}
+
+function offerOnPhone(hit, why) {
+  setResult("found", why, hit.name, metaOf(hit));
+  const a = $("watch-btn");
+  a.href = videoHref(hit);
+  a.hidden = !a.href;
 }
 
 /** The camera frame at the moment of the scan: the box is in view, name and all. */
@@ -302,6 +376,7 @@ function renderStatus() {
 function setResult(kind, eyebrow, title, meta) {
   const r = $("result");
   $("link-btn").hidden = true;
+  $("watch-btn").hidden = true;
   r.dataset.kind = kind;
   $("result-eyebrow").textContent = eyebrow;
   $("result-title").textContent = title;
