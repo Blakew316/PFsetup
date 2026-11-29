@@ -14,6 +14,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import com.processorfreedom.pffireworks.pairing.PairingProtocol
+import com.processorfreedom.pffireworks.pairing.PhoneLink
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -35,9 +40,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var playCounter = 0L
     private val startedAt = System.currentTimeMillis()
 
+    private val phone = PhoneLink(
+        context = app,
+        relayUrl = BuildConfig.RELAY_URL,
+        relayKey = BuildConfig.RELAY_KEY,
+        scope = viewModelScope,
+        onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
+        hello = {
+            buildJsonObject {
+                put("store", _state.value.store.name)
+                put("demos", _state.value.productCount)
+            }
+        },
+    )
+
     init {
         reload()
         viewModelScope.launch { showcaseLoop() }
+        if (phone.enabled) {
+            phone.start()
+            viewModelScope.launch {
+                combine(phone.paired, phone.status) { paired, status -> paired to status }.collect { (paired, status) ->
+                    _state.update {
+                        it.copy(pairing = it.pairing.copy(available = true, paired = paired,
+                            online = status == PhoneLink.Status.Online, url = pairingUrl(it.store.name)))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun pairingUrl(store: String) = PairingProtocol.pairingUrl(BuildConfig.PHONE_APP_URL, phone.room, store)
+
+    fun setPairingOpen(open: Boolean) = _state.update {
+        it.copy(pairing = it.pairing.copy(open = open, url = pairingUrl(it.store.name)), settingsOpen = false)
+    }
+
+    fun forgetPhones() {
+        phone.forgetPhones()
+        _state.update { it.copy(pairing = it.pairing.copy(paired = false, url = pairingUrl(it.store.name))) }
+        notify(Notice.Message("Paired phones disconnected. Scan the new code to pair again.", nextId()))
     }
 
     fun reload(quiet: Boolean = false) {
@@ -56,6 +98,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             showcaseAfterSeconds = catalog.settings.showcaseAfterSeconds,
                             muted = if (prefs.contains(KEY_MUTED)) current.muted else catalog.settings.muted,
                             stage = if (current.stage is Stage.Playing) current.stage else Stage.Idle,
+                            pairing = if (phone.enabled) current.pairing.copy(url = pairingUrl(catalog.store.name)) else current.pairing,
                         )
                     }
                     is LoadResult.Empty -> current.copy(library = null, stage = Stage.Setup(emptyDriveAt = result.where))
@@ -65,20 +108,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onScan(event: ScanEvent) {
+    fun onScan(event: ScanEvent, replyTo: String? = null) {
         val current = _state.value
         val library = current.library
         _state.update { it.copy(lastScanAtMs = event.atMs) }
-        if (library == null) {
-            notify(Notice.Message("Plug in the PF Fireworks drive to play demos", nextId()))
-            return
+        val product = library?.index?.find(event.code)
+        if (replyTo != null) {
+            phone.send("result", buildJsonObject {
+                put("id", replyTo)
+                put("code", event.code)
+                put("found", product != null)
+                if (library == null) put("reason", "no-drive")
+                product?.let { put("name", it.name); put("brand", it.brand); put("category", it.category) }
+            })
         }
-        val product = library.index.find(event.code)
-        if (product == null) {
-            notify(Notice.NotFound(event.code.trim(), nextId()))
-            return
+        when {
+            library == null -> notify(Notice.Message("Plug in the PF Fireworks drive to play demos", nextId()))
+            product == null -> notify(Notice.NotFound(event.code.trim(), nextId()))
+            else -> _state.update {
+                it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false,
+                    notice = null, pairing = it.pairing.copy(open = false))
+            }
         }
-        _state.update { it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false, notice = null) }
     }
 
     fun onPlaybackEnded() {
@@ -116,7 +167,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         while (viewModelScope.isActive) {
             delay(1_000)
             val s = _state.value
-            if (s.stage != Stage.Idle || s.settingsOpen || s.showcaseAfterSeconds <= 0 || s.productCount == 0) continue
+            if (s.stage != Stage.Idle || s.settingsOpen || s.pairing.open || s.showcaseAfterSeconds <= 0 || s.productCount == 0) continue
             val quietSince = maxOf(s.lastScanAtMs, startedAt)
             if (System.currentTimeMillis() - quietSince >= s.showcaseAfterSeconds * 1_000L) playRandomShowcase()
         }
@@ -131,6 +182,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun nextId() = ++playCounter
+
+    override fun onCleared() { phone.stop() }
 
     companion object {
         private const val KEY_MUTED = "muted"

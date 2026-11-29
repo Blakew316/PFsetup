@@ -53,8 +53,14 @@ class ScreenshotTest {
 
     @Test fun setup() = shoot("5-setup", UiState(stage = Stage.Setup()))
 
+    private val pairing = Pairing(available = true, url = "https://blakew316.github.io/PFsetup/#pair=0123456789abcdef0123456789abcdef&store=Elite", online = true)
+
+    @Test fun idleUnpaired() = shoot("7-idle-unpaired", UiState(stage = Stage.Idle, store = store, pairing = pairing).withCount(168))
+
+    @Test fun pairing() = shoot("8-pairing", UiState(stage = Stage.Idle, store = store, pairing = pairing.copy(open = true)).withCount(168))
+
     @Test fun settings() = shoot("6-settings",
-        UiState(stage = Stage.Idle, store = store, settingsOpen = true).withCount(168))
+        UiState(stage = Stage.Idle, store = store, settingsOpen = true, pairing = pairing.copy(paired = true)).withCount(168))
 }
 
 /** Test helper: the idle screen only needs a count, not a real drive. */

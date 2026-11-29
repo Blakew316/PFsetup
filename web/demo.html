@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://huwcrbkplpudpsfczbyg.supabase.co; frame-src https://www.youtube-nocookie.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PF Fireworks Demo</title>
+  <meta name="description" content="Try PF Fireworks: scan a product and watch its demo, no TV needed.">
+  <meta name="theme-color" content="#0a0b10">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PF Scanner">
+  <meta name="robots" content="noindex">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/inter-display-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body data-mode="demo">
+  <div class="sky" aria-hidden="true"></div>
+
+  <header class="bar">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#mark"/></svg>
+      <span class="eyebrow">PF Fireworks</span>
+    </div>
+    <button class="status" id="status" type="button" hidden aria-live="polite">
+      <span class="dot"></span><span id="status-text">Connecting…</span>
+    </button>
+  </header>
+
+  <!-- Not paired yet -->
+  <main id="view-pair" class="view" hidden>
+    <section class="intro">
+      <p class="eyebrow accent">Staff scanner</p>
+      <h1>Turn this phone into<br><span class="soft">a wireless scanner.</span></h1>
+      <p class="lede">Scan any product and its demo plays on your store's TV. No cables, no checkout scanner needed.</p>
+    </section>
+    <ol class="steps">
+      <li><span class="num">01</span><div><strong>On the TV remote, press OK</strong><span>Settings open on the right side of the screen.</span></div></li>
+      <li><span class="num">02</span><div><strong>Choose “Phone scanner”</strong><span>A pairing code appears on the TV.</span></div></li>
+      <li><span class="num">03</span><div><strong>Scan it below</strong><span>Or point your phone's camera app at it.</span></div></li>
+    </ol>
+    <div class="actions">
+      <button class="btn primary" id="pair-scan" type="button">Scan the TV's pairing code</button>
+      <details class="paste">
+        <summary>Paste a pairing link instead</summary>
+        <form id="pair-form">
+          <input id="pair-input" type="url" inputmode="url" placeholder="https://blakew316.github.io/PFsetup/#pair=…" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Pair</button>
+        </form>
+      </details>
+    </div>
+  </main>
+
+  <!-- Paired: the scanner -->
+  <main id="view-scan" class="view" hidden>
+    <div class="viewfinder" id="viewfinder">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="sweep"></span></div>
+      <div class="camera-msg" id="camera-msg" hidden>
+        <p id="camera-msg-text"></p>
+        <button class="btn" id="camera-retry" type="button">Turn on camera</button>
+      </div>
+      <button class="icon-btn torch" id="torch" type="button" hidden aria-label="Flashlight" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M8 2h8l-1.5 6H17l-7 14 1.5-9H8z"/></svg>
+      </button>
+    </div>
+
+    <p class="demo-note" id="demo-note">Demo mode: no TV needed. The demo plays right here. <a href="demo-codes" target="_blank" rel="noopener">Print demo barcodes</a></p>
+
+    <section class="result" id="result" aria-live="polite">
+      <p class="eyebrow" id="result-eyebrow">Ready</p>
+      <h2 id="result-title">Point at a barcode</h2>
+      <p class="meta" id="result-meta">The demo plays on the TV the moment it scans.</p>
+    </section>
+
+    <div class="toolbar">
+      <button class="btn" id="type-code" type="button">Type a code</button>
+      <button class="btn ghost" id="open-menu" type="button" aria-label="More">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+    </div>
+
+    <section class="history" id="history-wrap" hidden>
+      <p class="eyebrow">Recent</p>
+      <ul id="history"></ul>
+    </section>
+  </main>
+
+  <!-- Type a code -->
+  <dialog class="sheet" id="code-sheet">
+    <form method="dialog" id="code-form">
+      <p class="eyebrow accent">Type a code</p>
+      <label class="field">
+        <span>Barcode or SKU</span>
+        <input id="code-input" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="071234567890 or BP2453" required>
+      </label>
+      <div class="row">
+        <button class="btn ghost" value="cancel" formnovalidate type="submit">Cancel</button>
+        <button class="btn primary" value="send" type="submit">Play on TV</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Menu -->
+  <dialog class="sheet" id="menu-sheet">
+    <form method="dialog">
+      <p class="eyebrow accent">Paired TV</p>
+      <h3 id="menu-store">Store TV</h3>
+      <p class="meta" id="menu-detail"></p>
+      <div class="list">
+        <button class="btn" id="install-hint" type="button" hidden>Add to home screen</button>
+        <button class="btn danger" id="unpair" type="button">Unpair this phone</button>
+        <button class="btn ghost" value="close" type="submit">Close</button>
+      </div>
+      <p class="fine">PF Fireworks by Processor Freedom · <span id="version"></span></p>
+    </form>
+  </dialog>
+
+  <!-- Demo: stands in for the store TV -->
+  <div class="tv" id="tv" hidden role="dialog" aria-modal="true" aria-labelledby="tv-name">
+    <div class="tv-inner">
+      <div class="tv-top">
+        <span class="eyebrow accent">On the TV</span>
+        <button class="btn ghost tv-close" id="tv-close" type="button" aria-label="Close">Close</button>
+      </div>
+      <div class="tv-screen"><iframe id="tv-frame" title="Product demo" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="tv-third">
+        <span class="rule"></span>
+        <p class="eyebrow" id="tv-eyebrow"></p>
+        <h2 id="tv-name"></h2>
+        <p class="meta" id="tv-meta"></p>
+      </div>
+      <button class="btn primary" id="tv-sound" type="button">Turn sound on</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <svg class="sprite" width="0" height="0" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 40 40">
+      <g fill="currentColor" class="rays"><circle cx="36.00" cy="20.00" r="0.56" opacity="0.35"/><circle cx="37.80" cy="20.00" r="0.56" opacity="0.60"/><circle cx="39.60" cy="20.00" r="0.56" opacity="0.85"/><circle cx="35.45" cy="24.14" r="0.56" opacity="0.35"/><circle cx="37.19" cy="24.61" r="0.56" opacity="0.60"/><circle cx="38.93" cy="25.07" r="0.56" opacity="0.85"/><circle cx="33.86" cy="28.00" r="0.56" opacity="0.35"/><circle cx="35.42" cy="28.90" r="0.56" opacity="0.60"/><circle cx="36.97" cy="29.80" r="0.56" opacity="0.85"/><circle cx="31.31" cy="31.31" r="0.56" opacity="0.35"/><circle cx="32.59" cy="32.59" r="0.56" opacity="0.60"/><circle cx="33.86" cy="33.86" r="0.56" opacity="0.85"/><circle cx="28.00" cy="33.86" r="0.56" opacity="0.35"/><circle cx="28.90" cy="35.42" r="0.56" opacity="0.60"/><circle cx="29.80" cy="36.97" r="0.56" opacity="0.85"/><circle cx="24.14" cy="35.45" r="0.56" opacity="0.35"/><circle cx="24.61" cy="37.19" r="0.56" opacity="0.60"/><circle cx="25.07" cy="38.93" r="0.56" opacity="0.85"/><circle cx="20.00" cy="36.00" r="0.56" opacity="0.35"/><circle cx="20.00" cy="37.80" r="0.56" opacity="0.60"/><circle cx="20.00" cy="39.60" r="0.56" opacity="0.85"/><circle cx="15.86" cy="35.45" r="0.56" opacity="0.35"/><circle cx="15.39" cy="37.19" r="0.56" opacity="0.60"/><circle cx="14.93" cy="38.93" r="0.56" opacity="0.85"/><circle cx="12.00" cy="33.86" r="0.56" opacity="0.35"/><circle cx="11.10" cy="35.42" r="0.56" opacity="0.60"/><circle cx="10.20" cy="36.97" r="0.56" opacity="0.85"/><circle cx="8.69" cy="31.31" r="0.56" opacity="0.35"/><circle cx="7.41" cy="32.59" r="0.56" opacity="0.60"/><circle cx="6.14" cy="33.86" r="0.56" opacity="0.85"/><circle cx="6.14" cy="28.00" r="0.56" opacity="0.35"/><circle cx="4.58" cy="28.90" r="0.56" opacity="0.60"/><circle cx="3.03" cy="29.80" r="0.56" opacity="0.85"/><circle cx="4.55" cy="24.14" r="0.56" opacity="0.35"/><circle cx="2.81" cy="24.61" r="0.56" opacity="0.60"/><circle cx="1.07" cy="25.07" r="0.56" opacity="0.85"/><circle cx="4.00" cy="20.00" r="0.56" opacity="0.35"/><circle cx="2.20" cy="20.00" r="0.56" opacity="0.60"/><circle cx="0.40" cy="20.00" r="0.56" opacity="0.85"/><circle cx="4.55" cy="15.86" r="0.56" opacity="0.35"/><circle cx="2.81" cy="15.39" r="0.56" opacity="0.60"/><circle cx="1.07" cy="14.93" r="0.56" opacity="0.85"/><circle cx="6.14" cy="12.00" r="0.56" opacity="0.35"/><circle cx="4.58" cy="11.10" r="0.56" opacity="0.60"/><circle cx="3.03" cy="10.20" r="0.56" opacity="0.85"/><circle cx="8.69" cy="8.69" r="0.56" opacity="0.35"/><circle cx="7.41" cy="7.41" r="0.56" opacity="0.60"/><circle cx="6.14" cy="6.14" r="0.56" opacity="0.85"/><circle cx="12.00" cy="6.14" r="0.56" opacity="0.35"/><circle cx="11.10" cy="4.58" r="0.56" opacity="0.60"/><circle cx="10.20" cy="3.03" r="0.56" opacity="0.85"/><circle cx="15.86" cy="4.55" r="0.56" opacity="0.35"/><circle cx="15.39" cy="2.81" r="0.56" opacity="0.60"/><circle cx="14.93" cy="1.07" r="0.56" opacity="0.85"/><circle cx="20.00" cy="4.00" r="0.56" opacity="0.35"/><circle cx="20.00" cy="2.20" r="0.56" opacity="0.60"/><circle cx="20.00" cy="0.40" r="0.56" opacity="0.85"/><circle cx="24.14" cy="4.55" r="0.56" opacity="0.35"/><circle cx="24.61" cy="2.81" r="0.56" opacity="0.60"/><circle cx="25.07" cy="1.07" r="0.56" opacity="0.85"/><circle cx="28.00" cy="6.14" r="0.56" opacity="0.35"/><circle cx="28.90" cy="4.58" r="0.56" opacity="0.60"/><circle cx="29.80" cy="3.03" r="0.56" opacity="0.85"/><circle cx="31.31" cy="8.69" r="0.56" opacity="0.35"/><circle cx="32.59" cy="7.41" r="0.56" opacity="0.60"/><circle cx="33.86" cy="6.14" r="0.56" opacity="0.85"/><circle cx="33.86" cy="12.00" r="0.56" opacity="0.35"/><circle cx="35.42" cy="11.10" r="0.56" opacity="0.60"/><circle cx="36.97" cy="10.20" r="0.56" opacity="0.85"/><circle cx="35.45" cy="15.86" r="0.56" opacity="0.35"/><circle cx="37.19" cy="15.39" r="0.56" opacity="0.60"/><circle cx="38.93" cy="14.93" r="0.56" opacity="0.85"/></g>
+      <text x="20" y="24.2" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="11.5" fill="#f4f1ea">PF</text>
+    </symbol>
+  </svg>
+  <noscript><p class="noscript">PF Fireworks Scanner needs JavaScript turned on.</p></noscript>
+</body>
+</html>

@@ -288,6 +288,53 @@ def cmd_import_receipt(args) -> int:
     return 0
 
 
+INSTALL_DIR = "install"
+SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "tv-install"
+INSTALL_README = """PF Fireworks - TV app installer
+================================
+
+This folder lets you (or your PF Fireworks installer) put the PF Fireworks app
+on a Google TV / Android TV box from a computer on the same Wi-Fi.
+
+1. On the TV box, once:
+   Settings > System > About > select "Android TV OS build" 7 times
+   Settings > System > Developer options > turn on Network debugging (or USB debugging)
+   Write down the box's IP address (Settings > Network & Internet > your Wi-Fi).
+
+2. On the computer:
+   Windows: double-click install-on-tv.bat
+   Mac:     double-click install-on-tv.command
+
+3. Accept the "Allow debugging?" prompt on the TV.
+
+The app installs, gets permission to start with the box, and opens. The TV then
+shows a pairing code: scan it with the store phone to use the phone as a scanner.
+
+The TV box cannot run this by itself from the USB drive: Android does not
+auto-run programs from drives.
+"""
+
+
+def cmd_installer(args) -> int:
+    apk = Path(args.apk)
+    if not apk.exists():
+        print(f"{apk} not found. Build it with: cd android && ./gradlew assembleRelease", file=sys.stderr)
+        return 2
+    target = library_dir(Path(args.drive)) / INSTALL_DIR
+    target.mkdir(parents=True, exist_ok=True)
+    for old in target.glob("PF-Fireworks*.apk"):
+        old.unlink()
+    shutil.copy2(apk, target / "PF-Fireworks.apk")
+    for name in ("install-on-tv.bat", "install-on-tv.command", "install-on-tv.sh"):
+        source = SCRIPTS_DIR / name
+        if source.exists():
+            shutil.copy2(source, target / name)
+            (target / name).chmod(0o755)
+    (target / "READ ME FIRST.txt").write_text(INSTALL_README, encoding="utf-8")
+    print(f"Installer copied to {target}")
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pf-fireworks", description="Build PF Fireworks demo drives.")
     p.add_argument("--version", action="version", version=f"pf-fireworks {__version__}")
@@ -338,6 +385,11 @@ def parser() -> argparse.ArgumentParser:
     ir.add_argument("receipt", help=".txt or .pdf")
     ir.add_argument("-o", "--output")
     ir.set_defaults(func=cmd_import_receipt)
+
+    inst = sub.add_parser("installer", help="copy the TV app and its install scripts onto the drive")
+    inst.add_argument("drive", help="the USB drive")
+    inst.add_argument("--apk", required=True, help="the PF Fireworks .apk to put on the drive")
+    inst.set_defaults(func=cmd_installer)
 
     t = sub.add_parser("template", help="write a blank product spreadsheet")
     t.add_argument("path", nargs="?", default="products.csv")

@@ -1,0 +1,19 @@
+@font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter Display"; font-weight: 300; src: url("fonts/inter-display-300.woff2") format("woff2"); }
+:root { --ink: #111318; --muted: #5d5a55; --line: #e3e0da; --accent: #b98326; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 20px 40px; background: #fbfaf7; color: var(--ink); font: 400 14px/1.5 "Inter", system-ui, sans-serif; }
+header, .grid, footer { max-width: 900px; margin: 0 auto; }
+.eyebrow { margin: 0 0 10px; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+h1 { margin: 0; font: 300 26px/1.25 "Inter Display", "Inter", sans-serif; letter-spacing: -.01em; }
+h1 span { font-weight: 600; }
+.lede { color: var(--muted); margin: 10px 0 28px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+figure { margin: 0; padding: 18px 16px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; break-inside: avoid; }
+.code svg { display: block; width: 100%; height: 74px; }
+figcaption { margin-top: 10px; display: grid; gap: 2px; }
+figcaption strong { font-weight: 600; font-size: 15px; }
+figcaption span { color: var(--muted); font-size: 12.5px; }
+footer { margin-top: 28px; color: var(--muted); font-size: 12px; }
+@media print { body { background: #fff; padding: 0; } .lede { margin-bottom: 16px; } figure { border-color: #ccc; } }

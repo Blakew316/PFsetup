@@ -52,9 +52,11 @@ fun PFRoot(
             onReload = actions.reload,
             onChooseFolder = actions.chooseFolder,
             onAutoStart = actions.autoStart,
+            onPairPhone = actions.pairPhone,
             autoStartEnabled = autoStartEnabled,
             onClose = actions.closeSettings,
         )
+        PairingScreen(state.pairing, onForget = actions.forgetPhones, onClose = actions.closePairing)
     }
 }
 
@@ -66,4 +68,7 @@ data class PFActions(
     val closeSettings: () -> Unit = {},
     val playbackEnded: () -> Unit = {},
     val playbackFailed: (String) -> Unit = {},
+    val pairPhone: () -> Unit = {},
+    val closePairing: () -> Unit = {},
+    val forgetPhones: () -> Unit = {},
 )

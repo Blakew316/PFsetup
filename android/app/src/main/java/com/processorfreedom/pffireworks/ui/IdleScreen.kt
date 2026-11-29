@@ -71,7 +71,9 @@ fun IdleScreen(state: UiState, animate: Boolean = true) {
                     Spacer(Modifier.height(4.dp))
                     Text(state.store.tagline, style = Type.Meta)
                 }
-                if (state.productCount > 0) {
+                if (state.pairing.available && !state.pairing.paired && state.pairing.url.isNotEmpty()) {
+                    PairingCard(state.pairing)
+                } else if (state.productCount > 0) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("%,d".format(state.productCount), style = Type.Numeral)
                         Spacer(Modifier.width(10.dp))

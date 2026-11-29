@@ -16,6 +16,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // Phone pairing relay (Supabase Realtime broadcast) and the phone web app's address.
+        // The publishable key is meant to ship in client apps; it grants no table access by itself.
+        buildConfigField("String", "RELAY_URL", "\"${providers.gradleProperty("pf.relayUrl").get()}\"")
+        buildConfigField("String", "RELAY_KEY", "\"${providers.gradleProperty("pf.relayKey").get()}\"")
+        buildConfigField("String", "PHONE_APP_URL", "\"${providers.gradleProperty("pf.phoneAppUrl").get()}\"")
     }
 
     buildTypes {
@@ -29,13 +35,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
             all {
                 // Shared barcode vectors live at the repo root so the drive builder and the app test the same rules.
                 it.systemProperty("pf.specDir", rootProject.file("../spec").absolutePath)
+                System.getProperty("pf.liveRelay")?.let { v -> it.systemProperty("pf.liveRelay", v) }
                 // Optional Maven mirror for Robolectric's Android jars (-ProbolectricRepo=https://...).
                 (project.findProperty("robolectricRepo") as String?)?.let { url ->
                     it.systemProperty("robolectric.dependency.repo.url", url)
@@ -59,6 +66,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
@@ -67,5 +76,6 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
+    testImplementation("androidx.test:core:1.6.1")
     debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -17,3 +17,14 @@ def test_dry_run_reports_problems(tmp_path, capsys):
     assert main(["build", str(path), str(tmp_path / "drive"), "--dry-run"]) == 1
     out = capsys.readouterr().out
     assert "row 3: Bad" in out and "no product code" in out
+
+
+def test_installer_copies_app_and_scripts(tmp_path, capsys):
+    apk = tmp_path / "app-release.apk"
+    apk.write_bytes(b"PK fake apk")
+    drive = tmp_path / "drive"
+    assert main(["installer", str(drive), "--apk", str(apk)]) == 0
+    install = drive / "PFFireworks" / "install"
+    names = sorted(p.name for p in install.iterdir())
+    assert names == ["PF-Fireworks.apk", "READ ME FIRST.txt", "install-on-tv.bat", "install-on-tv.command", "install-on-tv.sh"]
+    assert main(["installer", str(drive), "--apk", str(tmp_path / "missing.apk")]) == 2

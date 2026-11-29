@@ -78,6 +78,9 @@ class MainActivity : ComponentActivity() {
                     closeSettings = { vm.setSettingsOpen(false) },
                     playbackEnded = vm::onPlaybackEnded,
                     playbackFailed = vm::onPlaybackFailed,
+                    pairPhone = { vm.setPairingOpen(true) },
+                    closePairing = { vm.setPairingOpen(false) },
+                    forgetPhones = vm::forgetPhones,
                 ),
             )
         }
@@ -137,16 +140,17 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_UP) {
             val state = vm.state.value
             when {
+                code == KeyEvent.KEYCODE_BACK && state.pairing.open -> { vm.setPairingOpen(false); return true }
                 code == KeyEvent.KEYCODE_BACK && state.settingsOpen -> { vm.setSettingsOpen(false); return true }
                 code == KeyEvent.KEYCODE_BACK && state.stage is Stage.Playing -> { vm.stopPlayback(); return true }
                 code == KeyEvent.KEYCODE_BACK && state.stage == Stage.Idle -> return true // stay on screen (kiosk)
                 (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_SETTINGS) &&
-                    !state.settingsOpen && state.stage == Stage.Idle -> { vm.setSettingsOpen(true); return true }
+                    !state.settingsOpen && !state.pairing.open && state.stage == Stage.Idle -> { vm.setSettingsOpen(true); return true }
             }
         }
         if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_BACK) {
             val state = vm.state.value
-            if (state.settingsOpen || state.stage is Stage.Playing || state.stage == Stage.Idle) return true
+            if (state.settingsOpen || state.pairing.open || state.stage is Stage.Playing || state.stage == Stage.Idle) return true
         }
         return super.dispatchKeyEvent(event)
     }

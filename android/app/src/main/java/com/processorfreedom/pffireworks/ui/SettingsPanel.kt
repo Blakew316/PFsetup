@@ -40,6 +40,7 @@ fun SettingsPanel(
     onReload: () -> Unit,
     onChooseFolder: () -> Unit,
     onAutoStart: () -> Unit,
+    onPairPhone: () -> Unit,
     autoStartEnabled: Boolean,
     onClose: () -> Unit,
 ) {
@@ -85,6 +86,10 @@ fun SettingsPanel(
                 PFButton("Choose the drive folder", onChooseFolder, wide)
                 Spacer(Modifier.height(10.dp))
                 PFButton("Start when the TV box turns on", onAutoStart, wide, detail = if (autoStartEnabled) "On" else "Off")
+                if (state.pairing.available) {
+                    Spacer(Modifier.height(10.dp))
+                    PFButton("Phone scanner", onPairPhone, wide, detail = if (state.pairing.paired) "Paired" else "Pair")
+                }
                 Spacer(Modifier.weight(1f))
                 PFButton("Close", onClose, wide)
                 Spacer(Modifier.height(18.dp))

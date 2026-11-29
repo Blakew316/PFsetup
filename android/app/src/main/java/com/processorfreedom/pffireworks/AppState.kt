@@ -29,8 +29,18 @@ data class UiState(
     val notice: Notice? = null,
     val settingsOpen: Boolean = false,
     val lastScanAtMs: Long = 0L,
+    /** Phone pairing: QR target, whether any phone has paired, and whether the pairing screen is open. */
+    val pairing: Pairing = Pairing(),
     /** Only for previews and screenshot tests, where there is no real drive. */
     val previewCount: Int = 0,
 ) {
     val productCount: Int get() = library?.index?.products?.size ?: previewCount
 }
+
+data class Pairing(
+    val available: Boolean = false,
+    val url: String = "",
+    val paired: Boolean = false,
+    val online: Boolean = false,
+    val open: Boolean = false,
+)
