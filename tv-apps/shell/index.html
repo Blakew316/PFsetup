@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>PF Fireworks</title>
+  <!--
+    The Samsung (Tizen) and LG (webOS) app is this shell around the hosted TV app, so demos play
+    from a real web address (YouTube refuses embeds without one) and the TV app updates without a
+    store review. The shell only shows the page, keeps the remote's focus on it, and closes the app
+    when the page reports Back on its home screen.
+  -->
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; font-family: Arial, sans-serif; }
+    iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+    #offline { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center;
+      color: #f5f1e8; font-size: 40px; text-align: center; line-height: 1.4; background: #0b0c10; }
+  </style>
+</head>
+<body>
+  <iframe id="app" src="https://blakew316.github.io/PFsetup/tv/" allow="autoplay; fullscreen; encrypted-media"></iframe>
+  <div id="offline">PF Fireworks needs the internet.<br>Connect this TV to Wi-Fi; it will start by itself.</div>
+  <script>
+    (function () {
+      var APP_ORIGIN = "https://blakew316.github.io";
+      var frame = document.getElementById("app");
+      function focusApp() { try { frame.contentWindow.focus(); } catch (e) { frame.focus(); } }
+      frame.addEventListener("load", focusApp);
+      document.addEventListener("click", focusApp);
+
+      // Remote keys the app needs (Samsung only delivers registered keys besides arrows/Enter/Return).
+      try { if (window.tizen && tizen.tvinputdevice) tizen.tvinputdevice.registerKeyBatch(["MediaPlay", "MediaPause", "MediaStop"]); } catch (e) {}
+
+      function exitApp() {
+        try { if (window.tizen && tizen.application) return tizen.application.getCurrentApplication().exit(); } catch (e) {}
+        try { if (window.webOSSystem) return window.webOSSystem.platformBack(); } catch (e) {}
+        try { if (window.PalmSystem) return window.PalmSystem.platformBack(); } catch (e) {}
+        window.close();
+      }
+      window.addEventListener("message", function (e) {
+        if (e.origin === APP_ORIGIN && e.data && e.data.pf === "exit") exitApp();
+      });
+      // Back pressed while the shell itself has focus (e.g. offline screen): close.
+      document.addEventListener("keydown", function (e) {
+        if (e.keyCode === 461 || e.keyCode === 10009) { e.preventDefault(); exitApp(); }
+      });
+
+      // No connection: say so, and reload the app when it comes back.
+      function showOffline(off) { document.getElementById("offline").style.display = off ? "flex" : "none"; }
+      window.addEventListener("offline", function () { showOffline(true); });
+      window.addEventListener("online", function () { showOffline(false); frame.src = frame.src; });
+      if (navigator.onLine === false) showOffline(true);
+    })();
+  </script>
+</body>
+</html>

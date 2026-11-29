@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <!-- The TV app for Samsung (Tizen), LG (webOS) and any smart-TV browser. The store apps are thin
+       shells that open this page, so it plays YouTube demos from a real web address and updates
+       without a store review. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; font-src 'self'; img-src 'self' data: https:; media-src 'self' https: blob:; connect-src 'self' https://huwcrbkplpudpsfczbyg.supabase.co wss://huwcrbkplpudpsfczbyg.supabase.co; frame-src https://www.youtube.com https://player.vimeo.com https://fast.wistia.net; base-uri 'self'; form-action 'none'">
+  <title>PF Fireworks</title>
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="tv.css">
+</head>
+<body>
+  <!-- Idle: a fireworks loop, the invitation, and the pairing code (always on screen). -->
+  <section id="idle">
+    <video id="idle-video" src="../media/hero.mp4" muted loop autoplay playsinline></video>
+    <div class="scrim"></div>
+    <header class="brand"><span class="mark">PF</span> PF FIREWORKS</header>
+    <div class="hero">
+      <h1>Scan any firework</h1>
+      <p>to see it light up the sky.</p>
+      <p class="store" id="store-name"></p>
+    </div>
+    <aside class="pair" id="pair">
+      <canvas id="qr" width="232" height="232" aria-label="Pairing code"></canvas>
+      <div>
+        <p class="pair-title" id="pair-title">Scan with a phone to connect</p>
+        <p class="pair-sub" id="pair-sub">The phone becomes a wireless scanner. No app to install.</p>
+        <p class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></p>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Playing: a demo fills the screen; a lower third names it for a few seconds. -->
+  <section id="player" hidden>
+    <video id="demo-video" playsinline></video>
+    <div id="frame-host"></div>
+    <div class="details" id="details">
+      <p class="eyebrow" id="eyebrow"></p>
+      <h2 id="title"></h2>
+    </div>
+  </section>
+
+  <p class="notice" id="notice" hidden></p>
+
+  <script src="qrcode.js"></script>
+  <script src="tv.js"></script>
+</body>
+</html>

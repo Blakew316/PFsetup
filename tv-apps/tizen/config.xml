@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Samsung Tizen TV package for PF Fireworks. Build with tv-apps/build.sh, sign in Tizen Studio. -->
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://blakew316.github.io/PFsetup/tv" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="PFFirewrks.PFFireworks" package="PFFirewrks" required_version="3.0"/>
+    <content src="index.html"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <icon src="icon.png"/>
+    <name>PF Fireworks</name>
+    <description>In-store fireworks demo player: scan a product with a phone and its video plays on the TV.</description>
+    <author>Processor Freedom</author>
+    <access origin="*" subdomains="true"/>
+    <tizen:allow-navigation>blakew316.github.io *.youtube.com *.ytimg.com player.vimeo.com fast.wistia.net</tizen:allow-navigation>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:profile name="tv-samsung"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable"
+                   encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

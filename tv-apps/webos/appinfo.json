@@ -1,0 +1,15 @@
+{
+  "id": "com.processorfreedom.pffireworks",
+  "version": "1.0.0",
+  "vendor": "Processor Freedom",
+  "type": "web",
+  "main": "index.html",
+  "title": "PF Fireworks",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "splashBackground": "splash.png",
+  "iconColor": "#0b0c10",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredPermissions": []
+}
