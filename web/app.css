@@ -253,3 +253,8 @@ body.app {
 .app .camera-tip { margin: 12px 0 0; padding: 12px 14px; border-radius: 16px; background: var(--glass-2); border: 0.5px solid var(--edge); display: grid; gap: 10px; font-size: 15px; line-height: 1.4; }
 .app .camera-tip[hidden] { display: none; }
 .app .camera-tip .btn { justify-self: start; }
+
+.app .install-head { display: flex; gap: 14px; align-items: center; }
+.app .install-head img { width: 60px; height: 60px; border-radius: 14px; flex: none; }
+.app .install-steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; font-size: 16px; line-height: 1.4; }
+.app .share-icon { width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

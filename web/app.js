@@ -379,9 +379,32 @@ function openMenu() {
   $("export-links").textContent = `Export linked barcodes (${links})`;
   $("menu-sheet").showModal();
 }
-$("install-hint").addEventListener("click", () => {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  toast(ios ? "Tap Share, then Add to Home Screen" : "Open the browser menu, then Add to Home screen");
+// ---------- Add to Home Screen ----------
+// Android Chrome can show its own install prompt; we keep the event and show it on tap.
+// iPhone has no such API (only Safari's Share menu can add a web app), so iPhones get the exact steps.
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+addEventListener("appinstalled", () => { installPrompt = null; $("install-hint").hidden = true; });
+
+const SHARE_ICON = '<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1"/></svg>';
+
+$("install-hint").addEventListener("click", async () => {
+  $("menu-sheet").close();
+  if (installPrompt) {
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice.catch(() => ({}));
+    if (outcome === "accepted") installPrompt = null;
+    return;
+  }
+  const ua = navigator.userAgent;
+  const steps = !IOS
+    ? ["Open the browser menu <strong>⋮</strong>.", "Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.", "Tap <strong>Install</strong>."]
+    : /CriOS|FxiOS|EdgiOS/.test(ua)
+      ? [`Tap <strong>Share</strong> ${SHARE_ICON} at the top right.`, "Tap <strong>Add to Home Screen</strong>.", "Tap <strong>Add</strong>."]
+      : [`Tap <strong>Share</strong> ${SHARE_ICON} in Safari's toolbar. On newer iPhones tap <strong>⋯</strong> first, then Share.`,
+         "Scroll down and tap <strong>Add to Home Screen</strong>.", "Keep <strong>Open as Web App</strong> on, then tap <strong>Add</strong>."];
+  $("install-steps").innerHTML = steps.map((s) => `<li>${s}</li>`).join("");
+  $("install-sheet").showModal();
 });
 
 // ---------- rendering ----------
