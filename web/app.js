@@ -2,6 +2,7 @@
 import { CONFIG } from "./config.js";
 import { Relay, newId, roomFromUrl } from "./relay.js";
 import { Scanner } from "./scanner.js";
+import { findProduct, nameKey } from "./match.js";
 
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = document.body.dataset.mode === "demo" ? "pf.demo.history" : "pf.history";
@@ -22,7 +23,8 @@ let lastHelloAt = 0;
 const pending = new Map(); // scan id -> { code, timer }
 let outbox = null;
 let tvProducts = null;      // the paired TV's product list, fetched when linking a barcode
-let linkingCode = ""; // a scan made while (re)connecting; sent as soon as the channel is joined
+let linkingCode = "";
+let productWaiters = []; // a scan made while (re)connecting; sent as soon as the channel is joined
 
 // ---------- boot ----------
 const DEMO = document.body.dataset.mode === "demo";
@@ -126,6 +128,7 @@ function onMessage({ event, payload }) {
     if (payload.page === 0) tvProducts = [];
     tvProducts.push(...(payload.items || []));
     renderLinkResults();
+    if (payload.page >= (payload.pages || 1) - 1) { productWaiters.forEach((r) => r(tvProducts)); productWaiters = []; }
   } else if (event === "result") {
     lastHelloAt = Date.now();
     const entry = pending.get(payload.id);
@@ -139,10 +142,14 @@ function onMessage({ event, payload }) {
     } else if (payload.reason === "no-drive") {
       setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
     } else {
-      setResult("missing", "No demo for this product", entry.code, "");
-      if (!DEMO) { linkingCode = entry.code; $("link-btn").hidden = false; }
-      remember(entry.code, null, false);
-      buzz([15, 60, 15]);
+      if (!DEMO && entry.frame && !entry.autoTried) {
+        autoIdentify(entry.code, entry.frame);
+      } else {
+        setResult("missing", "No demo for this product", entry.code, "");
+        if (!DEMO) { linkingCode = entry.code; $("link-btn").hidden = false; }
+        remember(entry.code, null, false);
+        buzz([15, 60, 15]);
+      }
     }
     renderStatus();
   }
@@ -168,7 +175,19 @@ function sendScan(code) {
     pending.delete(id);
     setResult("missing", "TV not responding", clean, "Make sure the TV is on and showing PF Fireworks.");
   }, 5000);
-  pending.set(id, { code: clean, timer });
+  pending.set(id, { code: clean, timer, frame: grabFrame() });
+}
+
+/** The camera frame at the moment of the scan: the box is in view, name and all. */
+function grabFrame() {
+  const v = $("video");
+  if (!v || !v.videoWidth) return null;
+  const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * scale);
+  c.height = Math.round(v.videoHeight * scale);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.85).split(",")[1];
 }
 
 async function startCamera(onCode) {
@@ -215,6 +234,7 @@ function openMenu() {
     ? `Connected · ${Number(tv.demos || 0).toLocaleString()} demos`
     : "Not connected";
   $("install-hint").hidden = window.matchMedia("(display-mode: standalone)").matches;
+  $("menu-code").value = localStorage.getItem(CODE_KEY) || "";
   const links = store.links.length;
   $("export-links").hidden = links === 0;
   $("export-links").textContent = `Export linked barcodes (${links})`;
@@ -412,18 +432,18 @@ function renderLinkResults() {
   }));
 }
 
-function linkTo(product) {
+function linkTo(product, { auto = false } = {}) {
   const code = linkingCode;
   const id = newId();
   if (!relay?.send("link", { id, code, video: product.v })) return toast("Not connected to the TV");
-  $("link-sheet").close();
+  if ($("link-sheet").open) $("link-sheet").close();
   const links = store.links.filter((l) => l.code !== code);
   links.unshift({ code, name: product.n, brand: product.b || "", category: product.c || "", at: new Date().toISOString() });
   store.links = links;
-  setResult("waiting", "Linking…", product.n, "");
+  setResult("waiting", auto ? "Identified, starting the demo…" : "Linking…", product.n, "");
   const timer = setTimeout(() => { pending.delete(id); setResult("missing", "TV not responding", code, ""); }, 5000);
-  pending.set(id, { code, timer });
-  toast("Linked. This barcode now plays this demo.");
+  pending.set(id, { code, timer, autoTried: true });
+  if (!auto) toast("Linked. This barcode now plays this demo.");
 }
 
 $("export-links").addEventListener("click", () => {
@@ -435,3 +455,55 @@ $("export-links").addEventListener("click", () => {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 });
+
+// ---------- unknown barcode: identify the box automatically ----------
+// The barcode is read exactly; the product name is read off the same camera frame,
+// matched to the products on the TV's drive, and the barcode is linked for good.
+const CODE_KEY = "pf.accessCode";
+
+function requestProducts() {
+  if (tvProducts && tvProducts.length) return Promise.resolve(tvProducts);
+  return new Promise((resolve) => {
+    productWaiters.push(resolve);
+    relay?.send("list", {});
+    setTimeout(() => resolve(tvProducts || []), 6000);
+  });
+}
+
+async function autoIdentify(code, frame) {
+  const accessCode = (localStorage.getItem(CODE_KEY) || "").trim();
+  linkingCode = code;
+  if (!accessCode) {
+    setResult("missing", "New product", code, "Add your access code in Settings to identify boxes automatically.");
+    $("link-btn").hidden = false;
+    return;
+  }
+  setResult("waiting", "New product: reading the box…", code, "");
+  try {
+    const [res, products] = await Promise.all([
+      fetch(CONFIG.readUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pf-access-code": accessCode },
+        body: JSON.stringify({ kind: "boxes", images: [{ media_type: "image/jpeg", data: frame }] }),
+      }).then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => ({})) })),
+      requestProducts(),
+    ]);
+    if (!res.ok) throw new Error(res.body.error || "Couldn't read the box");
+    const read = (res.body.items || [])[0];
+    const index = products.map((p) => ({ keys: [], names: [nameKey(p.n)], p }));
+    const hit = read ? findProduct(index, { name: read.name }) : null;
+    if (hit) {
+      linkTo(hit.record.p, { auto: true });
+      return;
+    }
+    setResult("missing", read ? `Read “${read.name}” but it isn't on the drive` : "Couldn't read the box", code,
+      read ? "Add its video to the drive, or link it to a product below." : "Hold the box so its name is in view and scan again.");
+    $("link-btn").hidden = false;
+    remember(code, null, false);
+  } catch (err) {
+    setResult("missing", "Couldn't identify this box", code, err.message);
+    $("link-btn").hidden = false;
+  }
+}
+
+$("menu-code").addEventListener("change", () => { try { localStorage.setItem(CODE_KEY, $("menu-code").value.trim()); } catch {} });
