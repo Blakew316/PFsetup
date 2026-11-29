@@ -35,7 +35,7 @@ else store.room ? showScanner() : showPairing();
 // ---------- pairing ----------
 function showPairing() {
   stopAll();
-  $("status").hidden = true;
+  $("open-menu").hidden = true;
   $("view-scan").hidden = true;
   $("view-pair").hidden = false;
 }
@@ -51,7 +51,7 @@ $("pair-scan").addEventListener("click", () => {
   // Reuse the scanner view in "pairing" mode: the first QR with a pairing link wins.
   $("view-pair").hidden = true;
   $("view-scan").hidden = false;
-  setResult("waiting", "Pairing", "Point at the code on the TV", "Settings → Phone scanner on the TV remote.");
+  setResult("waiting", "Pairing", "Point the camera at the code on the TV", "");
   startCamera((code) => {
     const room = roomFromUrl(code);
     if (room) { pairWith(room); return true; }
@@ -65,7 +65,7 @@ function pairWith(room) {
   store.tv = {};
   buzz([20, 40, 20]);
   showScanner();
-  toast("Paired. Scan any product to play it on the TV.");
+  toast("Paired with the TV");
 }
 
 $("unpair").addEventListener("click", () => {
@@ -73,15 +73,15 @@ $("unpair").addEventListener("click", () => {
   store.tv = {};
   $("menu-sheet").close();
   showPairing();
-  toast("This phone is no longer paired.");
+  toast("Unpaired");
 });
 
 // ---------- scanning ----------
 function showScanner() {
   $("view-pair").hidden = true;
   $("view-scan").hidden = false;
-  $("status").hidden = false;
-  setResult("ready", "Ready", "Point at a barcode", "The demo plays on the TV the moment it scans.");
+  $("open-menu").hidden = false;
+  setResult("ready", "Ready", "Point the camera at a barcode", "");
   renderHistory();
   connect();
   startCamera((code) => { sendScan(code); return false; });
@@ -115,6 +115,7 @@ function onMessage({ event, payload }) {
   if (event === "hello") {
     lastHelloAt = Date.now();
     store.tv = { store: payload.store || "Store TV", demos: payload.demos || 0 };
+    if ($("result").dataset.kind === "ready") $("result-meta").textContent = "";
     renderStatus();
   } else if (event === "result") {
     lastHelloAt = Date.now();
@@ -123,13 +124,13 @@ function onMessage({ event, payload }) {
     clearTimeout(entry.timer);
     pending.delete(payload.id);
     if (payload.found) {
-      setResult("playing", "Playing on the TV", payload.name, [payload.category, payload.brand].filter(Boolean).join(" · ") || entry.code);
+      setResult("playing", "Playing on TV", payload.name, [payload.brand, payload.category].filter(Boolean).join(" · ") || entry.code);
       remember(entry.code, payload.name, true);
       buzz(25);
     } else if (payload.reason === "no-drive") {
-      setResult("missing", "TV has no drive", "Plug in the PF Fireworks drive", "The TV received the scan but has no videos loaded.");
+      setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
     } else {
-      setResult("missing", "No demo for this one yet", entry.code, "Add it to the drive and it will play next time.");
+      setResult("missing", "No demo for this product", entry.code, "");
       remember(entry.code, null, false);
       buzz([15, 60, 15]);
     }
@@ -148,14 +149,14 @@ function sendScan(code) {
   const id = newId();
   if (!relay?.send("scan", { id, code: clean })) {
     outbox = { code: clean, at: Date.now() };
-    setResult("waiting", "Connecting", clean, "It will play as soon as the connection is ready.");
+    setResult("waiting", "Connecting…", clean, "");
     return;
   }
   flashHit();
-  setResult("waiting", "Sending to the TV", clean, "…");
+  setResult("waiting", "Sending…", clean, "");
   const timer = setTimeout(() => {
     pending.delete(id);
-    setResult("missing", "The TV didn't answer", clean, "Check the TV is on and showing PF Fireworks.");
+    setResult("missing", "TV not responding", clean, "Make sure the TV is on and showing PF Fireworks.");
   }, 5000);
   pending.set(id, { code: clean, timer });
 }
@@ -172,10 +173,10 @@ async function startCamera(onCode) {
     $("torch").hidden = !scanner.canTorch;
   } catch (err) {
     const text = err.kind === "denied"
-      ? "Camera access is off for this site. Allow it in your browser's settings, then try again. You can still type codes below."
+      ? "Camera access is off. Allow it in Settings › Safari › Camera, then try again."
       : err.kind === "unsupported"
-        ? "This browser can't use the camera here. Try Safari on iPhone or Chrome on Android. You can still type codes below."
-        : "The camera couldn't start. Close other apps using it and try again.";
+        ? "This browser can't use the camera. Use Safari on iPhone or Chrome on Android."
+        : "The camera couldn't start.";
     $("camera-msg-text").textContent = text;
     $("camera-msg").hidden = false;
   }
@@ -197,19 +198,18 @@ $("code-sheet").addEventListener("close", () => {
 });
 
 $("open-menu").addEventListener("click", openMenu);
-$("status").addEventListener("click", openMenu);
 function openMenu() {
   const tv = store.tv;
   $("menu-store").textContent = tv.store || "Store TV";
   $("menu-detail").textContent = tvOnline()
-    ? `Online · ${Number(tv.demos || 0).toLocaleString()} demos on the drive`
-    : "Not responding. Check the TV is on and showing PF Fireworks.";
+    ? `Connected · ${Number(tv.demos || 0).toLocaleString()} demos`
+    : "Not connected";
   $("install-hint").hidden = window.matchMedia("(display-mode: standalone)").matches;
   $("menu-sheet").showModal();
 }
 $("install-hint").addEventListener("click", () => {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  toast(ios ? "Tap the Share button, then “Add to Home Screen”." : "Open the browser menu (⋮), then “Add to Home screen” or “Install app”.");
+  toast(ios ? "Tap Share, then Add to Home Screen" : "Open the browser menu, then Add to Home screen");
 });
 
 // ---------- rendering ----------
@@ -217,16 +217,12 @@ function tvOnline() { return relay?.state === "online" && Date.now() - lastHello
 
 function renderStatus() {
   if (DEMO) return;
-  const el = $("status");
-  const name = store.tv.store || "Store TV";
-  let state = relay?.state || "offline";
-  let text = "Connecting…";
-  if (state === "online") {
-    if (tvOnline()) text = name;
-    else { state = "connecting"; text = "Waiting for the TV"; }
-  } else if (state === "offline") text = "Offline";
-  el.dataset.state = state;
-  $("status-text").textContent = text;
+  // Connection problems are shown in place of the idle hint; nothing is shown when all is well.
+  const r = $("result");
+  if (r.dataset.kind !== "ready") return;
+  const problem = relay?.state === "offline" ? "No internet connection"
+    : relay?.state === "online" && !tvOnline() && lastHelloAt === 0 ? "Waiting for the TV…" : "";
+  $("result-meta").textContent = problem;
 }
 
 function setResult(kind, eyebrow, title, meta) {
@@ -254,10 +250,10 @@ function renderHistory() {
     b.type = "button";
     const name = document.createElement("span");
     name.className = "name" + (h.found ? "" : " missing");
-    name.textContent = h.found ? h.name : `${h.code} · no demo`;
+    name.textContent = h.found ? h.name : h.code;
     const when = document.createElement("span");
     when.className = "when";
-    when.textContent = h.found ? "Play again" : ago(h.at);
+    when.textContent = h.found ? "Play" : "No demo";
     b.append(name, when);
     b.addEventListener("click", () => sendScan(h.code));
     li.append(b);
@@ -265,10 +261,6 @@ function renderHistory() {
   }));
 }
 
-function ago(t) {
-  const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
 
 function flashHit() {
   const v = $("viewfinder");
@@ -304,12 +296,7 @@ async function startDemo() {
   demoCatalog = DEMO_PRODUCTS;
   $("view-pair").hidden = true;
   $("view-scan").hidden = false;
-  $("status").hidden = false;
-  $("status").dataset.state = "online";
-  $("status-text").textContent = "Demo mode";
-  $("open-menu").hidden = true;
-  $("status").disabled = true;
-  setResult("ready", "Ready", "Point at a barcode", "Scan any product. Its demo video plays right here.");
+  setResult("ready", "Ready", "Point the camera at a barcode", "");
   renderHistory();
   startCamera((code) => { if (!$("tv").hidden) return false; sendScan(code); return false; });
 }
@@ -326,16 +313,19 @@ function demoScan(code) {
   if (sample) product = demoCatalog[demoNext++ % demoCatalog.length];
   flashHit();
   buzz(25);
-  setResult("playing", sample ? "Demo · sample video" : "Playing on the TV", product.name,
-    [product.category, product.brand].filter(Boolean).join(" · "));
+  setResult("playing", sample ? "Sample demo" : "Playing", product.name,
+    [product.brand, product.category].filter(Boolean).join(" · "));
   remember(code, product.name, true);
-  openTv(product, sample);
+  openTv(product, sample, code);
 }
 
-function openTv(product, sample) {
-  $("tv-eyebrow").textContent = [product.category, product.brand].filter(Boolean).join("  ·  ").toUpperCase();
+function openTv(product, sample, code) {
   $("tv-name").textContent = product.name;
-  $("tv-meta").textContent = sample ? "Demo mode: playing a sample product for this barcode." : `Item ${product.code}`;
+  $("tv-eyebrow").textContent = sample ? `Code ${code} isn't in the demo list, so a sample is playing.` : "";
+  $("tv-item").textContent = product.code;
+  $("tv-brand").textContent = product.brand || "—";
+  $("tv-category").textContent = product.category || "—";
+  $("tv-meta").textContent = "";
   setTvVideo(product.video, true);
   $("tv-sound").hidden = false;
   $("tv").dataset.video = product.video;
@@ -344,9 +334,14 @@ function openTv(product, sample) {
 }
 
 function setTvVideo(id, muted) {
-  // Autoplay with sound needs a tap, so start muted and offer "Turn sound on".
-  const params = new URLSearchParams({ autoplay: "1", mute: muted ? "1" : "0", playsinline: "1", rel: "0", modestbranding: "1" });
-  $("tv-frame").src = `https://www.youtube-nocookie.com/embed/${id}?${params}`;
+  // YouTube refuses embeds that don't identify the hosting site (error 153), so pass
+  // origin + widget_referrer and let the frame send a referrer. Autoplay with sound
+  // needs a tap, so start muted and offer Unmute.
+  const params = new URLSearchParams({
+    autoplay: "1", mute: muted ? "1" : "0", playsinline: "1", rel: "0",
+    origin: location.origin, widget_referrer: location.href,
+  });
+  $("tv-frame").src = `https://www.youtube.com/embed/${id}?${params}`;
 }
 
 if (DEMO) {
@@ -358,6 +353,6 @@ if (DEMO) {
 function closeTv() {
   $("tv").hidden = true;
   $("tv-frame").src = "about:blank";
-  setResult("ready", "Ready", "Point at a barcode", "Scan the next product.");
+  setResult("ready", "Ready", "Point the camera at a barcode", "");
   startCamera((code) => { if (!$("tv").hidden) return false; sendScan(code); return false; });
 }

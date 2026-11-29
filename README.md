@@ -10,7 +10,7 @@ store Wi-Fi.
 |---|---|---|
 | TV app | [`android/`](android) | Android TV / Google TV app. Reads the drive, plays the demo for each scan, shows an attract screen between scans. |
 | Drive tool | [`tools/drive-builder/`](tools/drive-builder) | `pf-fireworks` command: turns a product list into a finished drive (finds videos, downloads, converts, writes the catalog), learns barcodes. |
-| Phone scanner | [`web/`](web) | Staff web app at **https://blakew316.github.io/PFsetup/**. Pairs with a TV; the phone camera becomes a wireless scanner. **Demo:** [/demo](https://blakew316.github.io/PFsetup/demo) |
+| Website | [`web/`](web) | **https://blakew316.github.io/PFsetup/** — staff phone scanner (pairs with a TV), [/demo](https://blakew316.github.io/PFsetup/demo) (no TV needed), and [/upload](https://blakew316.github.io/PFsetup/upload) where merchants load their inventory spreadsheet, see which products have demo videos, and download ready-made download scripts. Files are read in the browser and never uploaded. |
 | TV installer | [`tools/tv-install/`](tools/tv-install) | One-click scripts that install the TV app over Wi-Fi (ADB). |
 
 ## How it fits together
@@ -42,6 +42,7 @@ pf-fireworks link inventory-videos.csv           # walk the shelves: scan boxes 
 pf-fireworks build inventory-videos.csv E:\ --store-name "Elite Fireworks"
 pf-fireworks installer E:\ --apk PF-Fireworks.apk
 pf-fireworks check E:\
+pf-fireworks export-web                         # refresh web/products.json for the Upload page
 ```
 
 ## Development

@@ -1,0 +1,266 @@
+// Upload page: read a merchant's inventory, match it against the PF product database,
+// let them fill gaps, and hand back download scripts + a product list. Nothing leaves the device.
+import { readXlsx } from "./xlsx.js";
+import { findProduct, matchKey, nameKey } from "./match.js";
+
+const $ = (id) => document.getElementById(id);
+const SAVE_KEY = "pf.upload";
+let db = [];
+let rows = [];
+let filter = "all";
+let editing = null;
+
+// ---------- database ----------
+const dbReady = fetch("products.json").then((r) => r.json()).then((data) => {
+  db = data.products.map((p) => ({
+    ...p,
+    keys: [p.s, ...(p.u || [])].map(matchKey).filter(Boolean),
+    names: [p.n, ...(p.a || [])].map(nameKey),
+  }));
+}).catch(() => { db = []; });
+
+// ---------- reading files ----------
+$("file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  $("file-name").textContent = file.name;
+  try {
+    const table = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCsv(await file.text());
+    await dbReady;
+    rows = interpret(table).map(enrich);
+    if (!rows.length) return toast("No products found in that file");
+    save();
+    render();
+  } catch (err) {
+    toast(err.message || "Couldn't read that file");
+  }
+});
+
+function parseCsv(text) {
+  const out = []; let row = [], field = "", q = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') q = false;
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === "," || c === "\t") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); out.push(row.map((v) => v.trim())); row = []; field = "";
+    } else field += c;
+  }
+  row.push(field); out.push(row.map((v) => v.trim()));
+  return out.filter((r) => r.some(Boolean));
+}
+
+const ALIASES = {
+  code: ["code", "codes", "upc", "upcs", "barcode", "barcodes", "ean", "gtin", "upccode"],
+  sku: ["sku", "skus", "itemnumber", "itemno", "item", "model", "partnumber"],
+  name: ["name", "product", "productname", "itemname", "title", "description"],
+  video: ["url", "link", "youtube", "youtubelink", "video", "videourl", "videolink", "demo", "demolink", "videourl"],
+  brand: ["brand", "manufacturer", "maker", "vendor"],
+  category: ["category", "type", "producttype", "class"],
+};
+const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const SECTION_WORDS = ["case", "price", "onhand", "perunit", "value", "qty", "quantity", "cost"];
+
+/** Understands normal spreadsheets (a header row) and printed inventory sheets
+    (section headings like "500 Gram Multishot | Case | Price | On Hand"). */
+function interpret(table) {
+  const headerAt = table.findIndex((r) => r.some((c) => ALIASES.name.includes(norm(c))));
+  if (headerAt >= 0) {
+    const header = table[headerAt].map(norm);
+    const col = {};
+    for (const [field, names] of Object.entries(ALIASES)) {
+      const i = header.findIndex((h) => names.includes(h));
+      if (i >= 0) col[field] = i;
+    }
+    return table.slice(headerAt + 1).map((r) => ({
+      name: r[col.name] || "",
+      codes: (r[col.code] || "").split(/[,;|\n]+/).map((s) => s.trim()).filter(Boolean),
+      sku: r[col.sku] || "",
+      video: r[col.video] || "",
+      brand: r[col.brand] || "",
+      category: r[col.category] || "",
+    })).filter((p) => p.name);
+  }
+  const out = [];
+  let category = "";
+  for (const r of table) {
+    const first = (r[0] || "").trim();
+    const rest = r.slice(1).map(norm);
+    if (!first || /total/i.test(r.join(" "))) continue;
+    if (rest.some((c) => SECTION_WORDS.includes(c))) { category = first.replace(/^0+\s*/, ""); continue; }
+    if (/^[\d$.,\s]+$/.test(first)) continue;
+    out.push({ name: first, codes: [], sku: "", video: "", brand: "", category });
+  }
+  return out;
+}
+
+function enrich(p) {
+  const found = findProduct(db, { codes: [...p.codes, p.sku], name: p.name });
+  const r = found?.record;
+  return {
+    name: p.name,
+    upc: p.codes.find((c) => /^\d{8,14}$/.test(c.replace(/\D/g, ""))) || p.codes[0] || (r?.u?.[0] ?? ""),
+    sku: p.sku || r?.s || "",
+    brand: p.brand || r?.b || "",
+    category: p.category || r?.c || "",
+    video: p.video || (r?.v ? `https://www.youtube.com/watch?v=${r.v}` : ""),
+    source: p.video ? "yours" : r?.v ? (r.q === "medium" ? "check" : "found") : "missing",
+  };
+}
+
+// ---------- rendering ----------
+function render() {
+  $("results").hidden = rows.length === 0;
+  const withVideo = rows.filter((r) => r.video).length;
+  const withCode = rows.filter((r) => r.upc || r.sku).length;
+  $("stats").replaceChildren(
+    stat(rows.length, "products"),
+    stat(withVideo, "with a video"),
+    stat(withCode, "with a code"),
+  );
+  const shown = rows.filter((r) => filter === "all" || (filter === "missing" ? !r.video : !(r.upc || r.sku)));
+  $("products").replaceChildren(...shown.map((r) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    const main = document.createElement("span"); main.className = "main";
+    const name = document.createElement("span"); name.className = "name"; name.textContent = r.name;
+    const sub = document.createElement("span"); sub.className = "sub2";
+    sub.textContent = [r.upc, r.sku, r.brand].filter(Boolean).join(" · ") || "No code yet";
+    main.append(name, sub);
+    const state = document.createElement("span");
+    const label = { yours: "Your link", found: "Video found", check: "Check video", missing: "No video" }[r.source];
+    state.className = "state " + (r.video ? (r.source === "check" ? "" : "found") : "missing");
+    state.textContent = label;
+    b.append(main, state);
+    b.addEventListener("click", () => openEdit(r));
+    li.append(b);
+    return li;
+  }));
+}
+
+function stat(n, label) {
+  const d = document.createElement("div");
+  const b = document.createElement("b"); b.textContent = n.toLocaleString();
+  const s = document.createElement("span"); s.textContent = label;
+  d.append(b, s);
+  return d;
+}
+
+document.querySelectorAll(".segmented button").forEach((btn) => btn.addEventListener("click", () => {
+  filter = btn.dataset.filter;
+  document.querySelectorAll(".segmented button").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+  render();
+}));
+
+// ---------- editing ----------
+function openEdit(r) {
+  editing = r;
+  $("edit-name").textContent = r.name;
+  $("edit-detail").textContent = [r.brand, r.category].filter(Boolean).join(" · ");
+  $("edit-upc").value = r.upc;
+  $("edit-sku").value = r.sku;
+  $("edit-video").value = r.video;
+  $("edit-open").hidden = !r.video;
+  if (r.video) $("edit-open").href = r.video;
+  $("edit-sheet").showModal();
+}
+$("edit-sheet").addEventListener("close", () => {
+  if ($("edit-sheet").returnValue !== "save" || !editing) return;
+  const video = $("edit-video").value.trim();
+  if (video && !/^https?:\/\//i.test(video)) return toast("The video link must start with https://");
+  const changedVideo = video !== editing.video;
+  Object.assign(editing, { upc: $("edit-upc").value.trim(), sku: $("edit-sku").value.trim(), video });
+  if (changedVideo) editing.source = video ? "yours" : "missing";
+  save();
+  render();
+});
+
+// ---------- downloads ----------
+const UNSAFE = /[<>:"/\\|?*!$`%^&]/g;
+function fileStem(r) {
+  const codes = [r.upc, r.sku].map((c) => String(c || "").replace(/[^A-Za-z0-9]/g, "")).filter(Boolean);
+  const unique = codes.filter((c, i) => codes.findIndex((d) => matchKey(d) === matchKey(c)) === i);
+  const name = r.name.replace(UNSAFE, " ").replace(/__/g, " ").replace(/\+/g, " and ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return `${unique.join("+")}__${name || "Untitled"}`;
+}
+const ready = () => rows.filter((r) => r.video && (r.upc || r.sku));
+
+$("dl-win").addEventListener("click", () => {
+  const list = ready();
+  if (!list.length) return toast("No products have both a code and a video yet");
+  const lines = [
+    "@echo off",
+    "rem PF Fireworks demo downloads. Put this file in PFFireworks\\videos on the drive and double-click it.",
+    'cd /d "%~dp0"',
+    "set OPTS=--no-playlist -S vcodec:h264,res:1080,acodec:m4a --merge-output-format mp4 --retries 5",
+    "",
+    ...list.map((r) => `yt-dlp %OPTS% -o "${fileStem(r)}.%%(ext)s" "${r.video}"`),
+    "",
+    "echo.",
+    `echo Finished ${list.length} downloads. Scroll up to see any errors.`,
+    "pause",
+  ];
+  download("download-videos.bat", lines.join("\r\n") + "\r\n", "application/x-bat");
+  skippedNote();
+});
+
+$("dl-mac").addEventListener("click", () => {
+  const list = ready();
+  if (!list.length) return toast("No products have both a code and a video yet");
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const lines = [
+    "#!/bin/bash",
+    "# PF Fireworks demo downloads. Put this file in PFFireworks/videos on the drive and double-click it.",
+    'cd "$(dirname "$0")"',
+    "OPTS=(--no-playlist -S vcodec:h264,res:1080,acodec:m4a --merge-output-format mp4 --retries 5)",
+    "",
+    ...list.map((r) => `yt-dlp "\${OPTS[@]}" -o ${q(fileStem(r) + ".%(ext)s")} ${q(r.video)}`),
+    "",
+    `echo; echo "Finished ${list.length} downloads. Scroll up to see any errors."`,
+  ];
+  download("download-videos.command", lines.join("\n") + "\n", "text/x-shellscript");
+  skippedNote();
+  toast("On a Mac, run once in Terminal: chmod +x download-videos.command");
+});
+
+$("dl-csv").addEventListener("click", () => {
+  const esc = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""));
+  const lines = [["code", "sku", "name", "brand", "category", "video_url"].join(",")]
+    .concat(rows.map((r) => [r.upc, r.sku, r.name, r.brand, r.category, r.video].map(esc).join(",")));
+  download("products.csv", lines.join("\r\n") + "\r\n", "text/csv");
+});
+
+function skippedNote() {
+  const skipped = rows.length - ready().length;
+  if (skipped) setTimeout(() => toast(`${skipped} products left out: they need a code and a video`), 1500);
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ---------- persistence ----------
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(rows)); } catch {} }
+try {
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "[]");
+  if (Array.isArray(saved) && saved.length) { rows = saved; render(); $("file-name").textContent = "Your last upload"; }
+} catch {}
+
+let toastTimer;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3600);
+}

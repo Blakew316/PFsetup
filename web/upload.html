@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self' wss://huwcrbkplpudpsfczbyg.supabase.co; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PF Fireworks Upload</title>
+  <meta name="description" content="Upload your inventory to find demo videos and build your PF Fireworks drive.">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="PF Scanner">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="upload.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">PF Fireworks</span>
+    <nav class="nav-links"><a href="./">Scanner</a></nav>
+  </header>
+
+  <main class="view wide">
+    <h1>Upload inventory</h1>
+    <p class="sub">Excel or CSV with your product names, and barcodes or item numbers if you have them. The file is read on this device and never uploaded.</p>
+
+    <label class="btn primary block file-btn">
+      <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      Choose file
+    </label>
+    <p class="note" id="file-name"></p>
+
+    <section id="results" hidden>
+      <div class="stats" id="stats"></div>
+
+      <div class="segmented" role="tablist">
+        <button type="button" role="tab" data-filter="all" aria-selected="true">All</button>
+        <button type="button" role="tab" data-filter="missing" aria-selected="false">Needs video</button>
+        <button type="button" role="tab" data-filter="nocode" aria-selected="false">Needs barcode</button>
+      </div>
+
+      <ul class="list products" id="products"></ul>
+
+      <section class="group">
+        <h3 class="group-title">Download</h3>
+        <div class="sheet-stack">
+          <button class="btn block" type="button" id="dl-win">Download script for Windows</button>
+          <button class="btn block" type="button" id="dl-mac">Download script for Mac</button>
+          <button class="btn block" type="button" id="dl-csv">Download product list (CSV)</button>
+        </div>
+        <p class="note left">Put the script in the <code>PFFireworks/videos</code> folder on the drive and double-click it. Setup steps are in the merchant guide.</p>
+      </section>
+    </section>
+  </main>
+
+  <dialog class="sheet" id="edit-sheet">
+    <form method="dialog" id="edit-form">
+      <h3 id="edit-name"></h3>
+      <p class="sheet-sub" id="edit-detail"></p>
+      <label class="field"><span class="label">Barcode (UPC)</span><input id="edit-upc" inputmode="numeric" autocomplete="off" placeholder="Scan or type the box barcode"></label>
+      <label class="field"><span class="label">Item number (SKU)</span><input id="edit-sku" autocapitalize="characters" autocomplete="off" placeholder="e.g. BP2453"></label>
+      <label class="field"><span class="label">Demo video link</span><input id="edit-video" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <a class="note left" id="edit-open" target="_blank" rel="noopener" hidden>Watch current video</a>
+      <div class="sheet-actions">
+        <button class="btn" value="cancel" formnovalidate type="submit">Cancel</button>
+        <button class="btn primary" value="save" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

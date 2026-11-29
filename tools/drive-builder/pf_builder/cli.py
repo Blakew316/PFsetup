@@ -335,6 +335,26 @@ def cmd_installer(args) -> int:
     return 0
 
 
+def cmd_export_web(args) -> int:
+    """Write the product database as compact JSON for the website's Upload page."""
+    import json
+    import re
+
+    from .productdb import ProductDB
+
+    db = ProductDB.load(args.db)
+    out = []
+    for r in db.records:
+        video = re.search(r"(?:v=|youtu\.be/)([\w-]{11})", r.video_url or "")
+        item = {"n": r.name, "a": r.aliases, "s": r.sku, "u": r.upcs, "b": r.brand, "c": r.category,
+                "v": video.group(1) if video and r.confidence in ("verified", "high", "medium") else "",
+                "q": r.confidence if video else ""}
+        out.append({k: v for k, v in item.items() if v not in ("", [], None)})
+    Path(args.output).write_text(json.dumps({"version": 1, "products": out}, separators=(",", ":")), encoding="utf-8")
+    print(f"Wrote {len(out)} products to {args.output}")
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pf-fireworks", description="Build PF Fireworks demo drives.")
     p.add_argument("--version", action="version", version=f"pf-fireworks {__version__}")
@@ -390,6 +410,11 @@ def parser() -> argparse.ArgumentParser:
     inst.add_argument("drive", help="the USB drive")
     inst.add_argument("--apk", required=True, help="the PF Fireworks .apk to put on the drive")
     inst.set_defaults(func=cmd_installer)
+
+    ew = sub.add_parser("export-web", help="write the product database for the website's Upload page")
+    ew.add_argument("output", nargs="?", default="../../web/products.json")
+    ew.add_argument("--db", help="product database file")
+    ew.set_defaults(func=cmd_export_web)
 
     t = sub.add_parser("template", help="write a blank product spreadsheet")
     t.add_argument("path", nargs="?", default="products.csv")

@@ -1,9 +1,7 @@
 // Offline shell for the PF Fireworks scanner. Bump VERSION on every deploy that changes these files.
-const VERSION = "pf-scanner-v2";
+const VERSION = "pf-scanner-v3";
 const SHELL = [
-  "./", "index.html", "styles.css", "app.js", "relay.js", "scanner.js", "config.js", "manifest.webmanifest",
-  "fonts/inter-400.woff2", "fonts/inter-500.woff2", "fonts/inter-600.woff2",
-  "fonts/inter-display-300.woff2", "fonts/inter-display-600.woff2",
+  "./", "index.html", "styles.css", "app.js", "relay.js", "scanner.js", "config.js", "match.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png",
   "vendor/barcode-detector.js", "vendor/zxing_reader.wasm",
 ];
