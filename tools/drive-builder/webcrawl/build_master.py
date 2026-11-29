@@ -88,6 +88,12 @@ def main():
         hit = None
         for c in r.get("upcs") or []:
             if c in by_code: hit = by_code[c]; break
+        sku = str(r.get("sku") or "").strip().upper()
+        if hit is None and len(sku) >= 4 and sku in by_code:
+            # same item number: the same product only if the names share a real word
+            cand = by_code[sku]
+            if set(core(r["name"]).split()) & set(core(db[cand]["name"]).split()):
+                hit = cand
         if hit is None:
             ck = core(r["name"])
             cands = by_core.get(ck, []) if len(ck) >= 4 else []

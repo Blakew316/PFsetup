@@ -28,7 +28,7 @@ UNTRUSTED_SKUS = {"www.pandafireworks.com", "bellinofireworks.com"}
 MAKER_DOCS = [("dominatorfireworks.com-", "Dominator Fireworks"), ("redrhinofireworks.com-", "Red Rhino Fireworks"),
               ("cuttingedgefireworks.com-", "Cutting Edge Fireworks"), ("greatgrizzly.com-", "Great Grizzly Fireworks"),
               ("royalpyrotechnie.com-", "Royal Pyrotechnie"), ("sfxfireworks.com-", "SFX Fireworks"),
-              ("wwf-2024-catalog-pdf", "Flashing Fireworks")]
+              ("wwf-2024-catalog-pdf", "Flashing Fireworks"), ("shogunvulcan.com-", "Shogun Fireworks")]
 
 def maker_of(store):
     return next((b for prefix, b in MAKER_DOCS if store.startswith(prefix)), None)
