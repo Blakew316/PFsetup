@@ -1,7 +1,0 @@
-
-.hero{min-height:100vh;min-height:100svh;align-items:flex-end;padding-bottom:clamp(40px,7vh,72px)}
-.hero-copy{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
-.hero h1{font-size:clamp(34px,4.4vw,56px);letter-spacing:-0.03em;line-height:1.05}
-.hero h1 span{display:block}
-.hero .cue{font:500 13px/1 var(--sf-text);color:var(--gray);display:flex;align-items:center;gap:8px;white-space:nowrap;padding-bottom:6px;text-decoration:none}
-.hero .cue svg{width:12px;height:12px}

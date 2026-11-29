@@ -25,11 +25,11 @@
     <nav class="nav-links"><a href="demo">Demo</a><a href="./">Scanner</a></nav>
   </header>
 
-  <section class="hero">
-    <canvas class="hero-sky" id="sky" aria-hidden="true"></canvas>
-    <div class="hero-copy">
-      <h1>Every box on your shelf,<br><span>ready for the show.</span></h1>
-    </div>
+  <section class="hero" aria-hidden="true">
+    <video class="hero-video" id="hero-video" autoplay muted loop playsinline preload="auto" poster="media/hero.jpg" disablepictureinpicture>
+      <source src="media/hero-sm.mp4" type="video/mp4" media="(max-width: 700px)">
+      <source src="media/hero.mp4" type="video/mp4">
+    </video>
   </section>
 
   <main class="stage">

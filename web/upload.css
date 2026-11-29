@@ -1,4 +1,4 @@
-/* PF Fireworks — Upload page. Night sky with a live show, then quiet Apple-style controls.
+/* PF Fireworks — Upload page. A fireworks video across the top, then quiet Apple-style controls.
    San Francisco (the system font), small capsule buttons, gold only on the step numbers. */
 
 .upload-page {
@@ -33,28 +33,24 @@
 .nav-float .nav-links a { font-size: 13px; color: rgba(245, 245, 247, 0.72); transition: color 0.2s; }
 .nav-float .nav-links a:hover { color: #fff; }
 
-/* Hero */
+/* Hero: the fireworks video, edge to edge, fading into the page */
 .hero {
   position: relative; overflow: hidden;
-  min-height: clamp(380px, 56vh, 600px);
-  display: flex; align-items: flex-end;
-  padding: 0 clamp(20px, 5vw, 56px) clamp(40px, 7vh, 72px);
-  background: radial-gradient(120% 90% at 70% 0%, #0b0d1c 0%, #05060b 70%);
+  height: clamp(420px, 68vh, 760px);
+  background: #000 url("media/hero.jpg") center / cover no-repeat;
+}
+.hero-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero::before { /* keeps the top bar readable over bright bursts */
+  content: ""; position: absolute; inset: 0 0 auto; height: 120px; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
 }
 .hero::after {
-  content: ""; position: absolute; inset: auto 0 0; height: 120px; pointer-events: none;
+  content: ""; position: absolute; inset: auto 0 0; height: 45%; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(5, 6, 11, 0), var(--night));
 }
-.hero-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hero-copy { position: relative; z-index: 2; max-width: 1100px; width: 100%; margin: 0 auto; padding: 0 clamp(0px, 4vw - 20px, 24px); }
-.hero h1 {
-  margin: 0; font: 600 clamp(36px, 5.6vw, 72px)/1.05 var(--sf-display);
-  letter-spacing: -0.025em; text-wrap: balance;
-}
-.hero h1 span { color: var(--gray); }
 
 /* Stage */
-.stage { max-width: 1100px; margin: 0 auto; padding: 8px clamp(16px, 4vw, 24px) 72px; }
+.stage { position: relative; z-index: 2; max-width: 1100px; margin: -96px auto 0; padding: 0 clamp(16px, 4vw, 24px) 72px; }
 .card { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; padding: 22px; }
 .card h3 { margin: 0 0 16px; font: 600 17px/1.3 var(--sf-display); letter-spacing: -0.015em; }
 
@@ -128,7 +124,8 @@
   .steps { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
-  .hero { min-height: 420px; }
+  .hero { height: 56vh; min-height: 340px; }
+  .stage { margin-top: -64px; }
   .alt { flex-direction: column; align-items: flex-start; }
   .upload-page .stats { gap: 8px; }
   .upload-page .stats div { padding: 12px; }
