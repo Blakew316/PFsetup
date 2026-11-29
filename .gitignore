@@ -32,3 +32,4 @@ out/
 
 # Roku channel package (build output)
 PF-Fireworks-roku.zip
+!web/downloads/*.apk
