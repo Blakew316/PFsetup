@@ -5,6 +5,9 @@ import { buildXlsx } from "./xlsx-write.js";
 import { findProduct, matchKey, nameKey } from "./match.js";
 import { CONFIG } from "./config.js";
 import { createDetector } from "./scanner.js";
+import { startSky } from "./sky.js";
+
+const sky = startSky(document.getElementById("sky"), { band: [0.52, 0.96], rate: 1.6 });
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "pf.upload";
@@ -399,6 +402,7 @@ $("read-photos").addEventListener("click", async () => {
   const ok2 = ok1 && boxes.length ? await readPhotos(boxes, "boxes", paper.length, jobs.length) : ok1;
   $("progress").hidden = true;
   if (ok2) {
+    sky.celebrate();
     picked.forEach((p) => URL.revokeObjectURL(p.url));
     picked = [];
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });

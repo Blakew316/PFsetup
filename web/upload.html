@@ -15,63 +15,91 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/inter-display-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="upload.css">
   <script type="module" src="upload.js"></script>
 </head>
-<body>
-  <header class="nav">
-    <span class="brand">PF Fireworks</span>
-    <nav class="nav-links"><a href="./">Scanner</a></nav>
+<body class="upload-page">
+  <header class="nav nav-float">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>PF Fireworks</span>
+    <nav class="nav-links"><a href="demo">Demo</a><a href="./">Scanner</a></nav>
   </header>
 
-  <main class="view wide">
-    <h1>Upload inventory</h1>
-    <p class="sub">Add a spreadsheet, or photos of your inventory sheets and product boxes. You get back an Excel file with barcodes, item numbers and demo videos.</p>
+  <section class="hero">
+    <canvas class="hero-sky" id="sky" aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <p class="kicker">Inventory</p>
+      <h1>Every box on your shelf,<br><span>ready for the show.</span></h1>
+      <p class="hero-sub">Photograph your inventory sheets and boxes. We read the names, barcodes and item numbers, find each product's demo, and hand you a finished Excel file.</p>
+    </div>
+  </section>
 
-    <section class="group first">
-      <h3 class="group-title">1. Access code</h3>
-      <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX" aria-label="Access code from PF Fireworks">
-    </section>
+  <main class="stage">
+    <div class="steps">
+      <section class="card step">
+        <span class="step-num">1</span>
+        <h3>Access code</h3>
+        <p class="step-sub">From your PF Fireworks rep. Saved on this device.</p>
+        <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX" aria-label="Access code from PF Fireworks">
+      </section>
 
-    <section class="group">
-      <h3 class="group-title">2. Add photos</h3>
-      <div class="sheet-stack">
-        <label class="btn block file-btn">
-          <input type="file" id="photos-paper" accept="image/*" multiple>
-          Inventory sheets or receipts
-        </label>
-        <label class="btn block file-btn">
-          <input type="file" id="photos-boxes" accept="image/*" multiple>
-          Product boxes (for barcodes)
-        </label>
+      <section class="card step">
+        <span class="step-num">2</span>
+        <h3>Add photos</h3>
+        <p class="step-sub">Up to 8 at a time. Keep the text sharp and the whole page in frame.</p>
+        <div class="stack">
+          <label class="btn file-btn block">
+            <input type="file" id="photos-paper" accept="image/*" multiple>
+            Inventory sheets or receipts
+          </label>
+          <label class="btn file-btn block">
+            <input type="file" id="photos-boxes" accept="image/*" multiple>
+            Product boxes (barcodes)
+          </label>
+        </div>
+        <div class="picked" id="picked" hidden>
+          <div class="thumbs" id="thumbs"></div>
+          <div class="picked-row">
+            <p class="picked-text" id="picked-text"></p>
+            <button class="text-btn" type="button" id="clear-photos">Clear</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card step">
+        <span class="step-num">3</span>
+        <h3>Light it up</h3>
+        <p class="step-sub">Takes about 20 seconds for every few photos.</p>
+        <button class="btn ember block" type="button" id="read-photos" disabled>Add photos first</button>
+        <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
+        <p class="status" id="photo-status"></p>
+      </section>
+    </div>
+
+    <section class="card alt">
+      <div>
+        <h3>Already have a spreadsheet?</h3>
+        <p class="step-sub">Excel or CSV with product names, and barcodes or item numbers if you have them. Read on this device; never uploaded.</p>
       </div>
-      <div class="picked" id="picked" hidden>
-        <div class="thumbs" id="thumbs"></div>
-        <p class="note left" id="picked-text"></p>
-        <button class="btn link-clear" type="button" id="clear-photos">Clear</button>
+      <div class="alt-action">
+        <label class="btn file-btn">
+          <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          Choose Excel or CSV
+        </label>
+        <p class="status" id="file-name"></p>
       </div>
-    </section>
-
-    <section class="group">
-      <h3 class="group-title">3. Read</h3>
-      <button class="btn primary block" type="button" id="read-photos" disabled>Add photos first</button>
-      <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
-      <p class="note left" id="photo-status"></p>
-    </section>
-
-    <section class="group">
-      <h3 class="group-title">Or use a spreadsheet</h3>
-      <label class="btn block file-btn">
-        <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-        Choose Excel or CSV file
-      </label>
-      <p class="note left" id="file-name"></p>
     </section>
 
     <section id="results" hidden>
-      <h2 class="results-title">Your products</h2>
+      <div class="results-head">
+        <div>
+          <p class="kicker">Your show</p>
+          <h2 class="results-title">Products</h2>
+        </div>
+        <button class="btn ember" type="button" id="dl-xlsx-top">Download Excel file</button>
+      </div>
       <div class="stats" id="stats"></div>
-      <button class="btn primary block" type="button" id="dl-xlsx-top">Download Excel file</button>
 
       <div class="segmented" role="tablist">
         <button type="button" role="tab" data-filter="all" aria-selected="true">All</button>
@@ -85,7 +113,7 @@
       <section class="group">
         <h3 class="group-title">Download</h3>
         <div class="sheet-stack">
-          <button class="btn primary block" type="button" id="dl-xlsx">Download Excel file</button>
+          <button class="btn ember block" type="button" id="dl-xlsx">Download Excel file</button>
           <button class="btn block" type="button" id="dl-win">Download script for Windows</button>
           <button class="btn block" type="button" id="dl-mac">Download script for Mac (run in Terminal)</button>
           <button class="btn block" type="button" id="dl-csv">Download product list (CSV)</button>
@@ -99,6 +127,10 @@
       </section>
     </section>
   </main>
+
+  </main>
+
+  <footer class="foot">PF Fireworks · Processor Freedom</footer>
 
   <dialog class="sheet" id="edit-sheet">
     <form method="dialog" id="edit-form">
