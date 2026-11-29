@@ -4,9 +4,15 @@
 const TOPIC_PREFIX = "realtime:pf-pair-";
 
 export class Relay extends EventTarget {
-  constructor({ url, key, room }) {
+  /** `poll`: the TV can't hold a live connection (Roku), so messages to it go through the
+      pf_send database function, which the TV checks every second. Its replies still arrive here. */
+  constructor({ url, key, room, poll = false }) {
     super();
     this.url = url.replace(/^http/, "ws").replace(/\/$/, "") + `/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`;
+    this.rpc = url.replace(/\/$/, "") + "/rest/v1/rpc/pf_send";
+    this.key = key;
+    this.room = room;
+    this.poll = poll;
     this.topic = TOPIC_PREFIX + room;
     this.ref = 1;
     this.backoff = 1000;
@@ -32,6 +38,15 @@ export class Relay extends EventTarget {
   }
 
   send(event, payload) {
+    if (this.poll) {
+      if (!navigator.onLine) return false;
+      fetch(this.rpc, {
+        method: "POST",
+        headers: { apikey: this.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_room: this.room, p_payload: { event, payload } }),
+      }).catch(() => {});
+      return true;
+    }
     if (this.ws?.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({
       topic: this.topic, event: "broadcast", ref: String(this.ref++),
@@ -89,6 +104,11 @@ export function newId() {
   const b = new Uint8Array(6);
   crypto.getRandomValues(b);
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Whether a pairing link came from a TV that is reached through polling (Roku). */
+export function pollFromUrl(text) {
+  return /[#&?]tv=roku\b/i.test(String(text || ""));
 }
 
 /** Reads `#pair=<32 hex>` from a URL (or a pasted link). */

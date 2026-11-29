@@ -1,6 +1,6 @@
 // PF Fireworks phone scanner: pair with a store TV, then scan products with the camera.
 import { CONFIG } from "./config.js";
-import { Relay, newId, roomFromUrl } from "./relay.js";
+import { Relay, newId, roomFromUrl, pollFromUrl } from "./relay.js";
 import { Scanner } from "./scanner.js";
 import { findProduct, nameKey } from "./match.js";
 
@@ -9,6 +9,9 @@ const HISTORY_KEY = document.body.dataset.mode === "demo" ? "pf.demo.history" : 
 const store = {
   get room() { try { return localStorage.getItem("pf.room"); } catch { return null; } },
   set room(v) { try { v ? localStorage.setItem("pf.room", v) : localStorage.removeItem("pf.room"); } catch {} },
+  // "roku" when paired with a TV that is reached through polling
+  get kind() { try { return localStorage.getItem("pf.tvkind") || ""; } catch { return ""; } },
+  set kind(v) { try { v ? localStorage.setItem("pf.tvkind", v) : localStorage.removeItem("pf.tvkind"); } catch {} },
   get tv() { try { return JSON.parse(localStorage.getItem("pf.tv") || "{}"); } catch { return {}; } },
   set tv(v) { try { localStorage.setItem("pf.tv", JSON.stringify(v)); } catch {} },
   get links() { try { return JSON.parse(localStorage.getItem("pf.links") || "[]"); } catch { return []; } },
@@ -32,6 +35,7 @@ $("version").textContent = `v${CONFIG.version}`;
 const fromLink = DEMO ? null : roomFromUrl(location.href);
 if (fromLink) {
   store.room = fromLink;
+  store.kind = pollFromUrl(location.href) ? "roku" : "";
   history.replaceState(null, "", location.pathname); // keep the secret out of the address bar
 }
 if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -50,7 +54,7 @@ $("pair-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const room = roomFromUrl($("pair-input").value);
   if (!room) return toast("That isn't a PF Fireworks pairing link.");
-  pairWith(room);
+  pairWith(room, pollFromUrl($("pair-input").value));
 });
 
 $("pair-scan").addEventListener("click", () => {
@@ -60,14 +64,15 @@ $("pair-scan").addEventListener("click", () => {
   setResult("waiting", "Pairing", "Point the camera at the code on the TV", "");
   startCamera((code) => {
     const room = roomFromUrl(code);
-    if (room) { pairWith(room); return true; }
+    if (room) { pairWith(room, pollFromUrl(code)); return true; }
     toast("That's a product barcode. Scan the pairing code on the TV first.");
     return false;
   });
 });
 
-function pairWith(room) {
+function pairWith(room, poll = false) {
   store.room = room;
+  store.kind = poll ? "roku" : "";
   store.tv = {};
   buzz([20, 40, 20]);
   showScanner();
@@ -76,6 +81,7 @@ function pairWith(room) {
 
 $("unpair").addEventListener("click", () => {
   store.room = null;
+  store.kind = "";
   store.tv = {};
   $("menu-sheet").close();
   showPairing();
@@ -95,7 +101,7 @@ function showScanner() {
 
 function connect() {
   relay?.stop();
-  relay = new Relay({ url: CONFIG.relayUrl, key: CONFIG.relayKey, room: store.room });
+  relay = new Relay({ url: CONFIG.relayUrl, key: CONFIG.relayKey, room: store.room, poll: store.kind === "roku" });
   relay.addEventListener("state", renderStatus);
   relay.addEventListener("joined", () => {
     relay.send("ping", {});
@@ -160,7 +166,7 @@ function sendScan(code) {
   if (!clean) return;
   if (DEMO) return demoScan(clean);
   if (roomFromUrl(clean)) { // scanned a (new) TV's pairing code
-    if (roomFromUrl(clean) !== store.room) pairWith(roomFromUrl(clean));
+    if (roomFromUrl(clean) !== store.room) pairWith(roomFromUrl(clean), pollFromUrl(clean));
     return;
   }
   const id = newId();

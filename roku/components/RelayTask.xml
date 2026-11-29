@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Talks to the paired phone. Roku can't hold a live connection, so the phone's messages
+     are picked up from the pf_poll database function about once a second, and replies go
+     out through the realtime broadcast endpoint the phone is listening on. -->
+<component name="RelayTask" extends="Task">
+    <interface>
+        <field id="room" type="string"/>
+        <field id="message" type="assocarray" alwaysNotify="true"/>
+        <field id="outbox" type="assocarray" alwaysNotify="true"/>
+        <field id="online" type="boolean"/>
+    </interface>
+    <script type="text/brightscript" uri="RelayTask.brs"/>
+</component>
