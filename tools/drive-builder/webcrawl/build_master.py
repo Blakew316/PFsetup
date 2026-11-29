@@ -116,11 +116,12 @@ def main():
         sup = "; ".join(dict.fromkeys(
             f"{label.replace('pricelist-', '')}: {prices[c]}" for label, prices in supplier.items()
             if label in sources or (bk and bk in label) for c in codes_up if c in prices))
-        shelf = [(w["store"], money(w.get("price"))) for w in web if w["store"] not in CASE_STORES and money(w.get("price"))]
+        is_case = lambda w: w["store"] in CASE_STORES or w.get("wholesale_case")
+        shelf = [(w["store"], money(w.get("price"))) for w in web if not is_case(w) and money(w.get("price"))]
         if len(shelf) >= 3:  # one store's per-piece or misread price is not the product's price
             mid = statistics.median(p for _, p in shelf)
             shelf = [(s, p) for s, p in shelf if mid / 4 <= p <= mid * 4]
-        case = [(w["store"], money(w.get("price"))) for w in web if w["store"] in CASE_STORES and money(w.get("price"))]
+        case = [(w["store"], money(w.get("price"))) for w in web if is_case(w) and money(w.get("price"))]
         videos = [base["video_url"]] if base and base["video_url"] else []
         for w in web:
             if w.get("video") and w["video"] not in videos: videos.append(w["video"])

@@ -68,6 +68,25 @@ if __name__ == "__main__":
     for i, rec in enumerate(recs, 1):
         db.merge_checked(rec, conflicts)
         if i % 2000 == 0: print(f"  {i} merged", flush=True)
+    # Store demo videos for products the store lists without a barcode: given to the database
+    # product only when it is the one product of that brand with that name, and has no video yet.
+    from pf_builder.productdb import name_key as _nk
+    by_name = collections.defaultdict(list)
+    for rec in db.records:
+        by_name[(staged.brand(rec.brand).lower(), _nk(rec.name))].append(rec)
+    given = 0
+    for r in staged.load():
+        v = r.get("video") or ""
+        if not v or r.get("upcs") or not re.search(r"youtu|vimeo|wistia", v): continue
+        b = staged.store_brand(r["store"], r.get("brand") or "").lower()
+        hits = by_name.get((b, _nk(staged.product_name(r["name"])))) if b else None
+        if hits and len(hits) == 1 and not hits[0].video_url:
+            h = hits[0]
+            h.video_url, h.video_title, h.video_channel, h.confidence = v, r["name"], b.title(), "medium"
+            label = "web-" + re.sub(r"^www\.|\.(com|net|us)$", "", r["store"]).replace(".", "-")
+            if label not in h.sources: h.sources.append(label)
+            given += 1
+    print(f"{given} store demo videos given to products by exact name and brand")
     db.save()
     print(f"{len(db.records) - before} new products, {sum(len(r.upcs) for r in db.records) - ups_before} codes added, {len(conflicts)} conflicts left out")
     open(os.path.join(os.path.dirname(__file__), "conflicts.txt"), "w").write("\n".join(conflicts))

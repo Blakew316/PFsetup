@@ -48,7 +48,7 @@ ALIASES = {"phantomfireworks": "Phantom Fireworks", "phantom": "Phantom Firework
            "happy family": "Happy Family Fireworks", "pyro demon": "Pyro Demon Fireworks", "miracle": "Miracle Fireworks",
            "space ranger": "Space Ranger Fireworks", "boomer": "Boomer Fireworks", "red apple®": "Red Apple Fireworks",
            "red apple": "Red Apple Fireworks", "red apple® fireworks": "Red Apple Fireworks", "shogun": "Shogun Fireworks",
-           "megabanger": "Megabanger", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
+           "megabanger": "Megabanger", "bothers pyrotechnics": "Brothers Pyrotechnics", "bothers": "Brothers Pyrotechnics", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
 
 def brand(raw: str) -> str:
     """One spelling per maker: "phantomfireworks", "PHANTOM" and "Phantom Fireworks" are the same brand."""
@@ -66,6 +66,8 @@ def brand(raw: str) -> str:
 def product_name(raw: str) -> str:
     """Drop what stores tack on: "Pyro Tsunami | 25 Shot Aerial Repeater", "Kapow by Brothers"."""
     n = re.split(r"\s+\|\s+", raw or "")[0]
+    n = re.sub(r"(?i)^wholesale fireworks\s*[-–:]\s*", "", n)
+    n = re.sub(r"(?i)\s+(case|cs)(\s+\d+\s*/\s*\d+)?\s*$", "", n)
     n = re.sub(r"(?i)\s+by\s+(brothers|black cat|winda|raccoon|heavyweight|dominator|world class|legend|fox|cutting edge|[a-z]+ fireworks?)\b.*$", "", n)
     return n.strip()
 
@@ -84,4 +86,8 @@ def store_brand(store: str, raw: str) -> str:
     """The brand of a staged row: a known consumer brand in the vendor field wins, then the site's own brand."""
     b = brand(raw)
     if b and b in set(ALIASES.values()): return b
-    return STORE_BRAND.get(store) or b
+    if store in STORE_BRAND: return STORE_BRAND[store]
+    # a shop that names itself as the brand of everything it sells: brand unknown
+    first = re.sub(r"[^a-z0-9]", "", b.lower().split(" fireworks")[0]) if b else ""
+    if first and first in store.replace(".", "").replace("-", "") and store not in STORE_BRAND: return ""
+    return b
