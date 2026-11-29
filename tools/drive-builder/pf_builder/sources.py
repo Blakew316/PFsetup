@@ -404,7 +404,8 @@ def normalize_gtin(raw: str, allow_short: bool = False) -> str:
 
     Accepts UPC-A (12), EAN-13 and GTIN-14 with a correct check digit; EAN-13/GTIN-14
     codes that are really UPC-As (leading zeros) come back as 12 digits, like TNT's.
-    Rejects store-internal and coupon ranges (UPC 2/4/5, EAN 02/04/05/2x) and ISBNs.
+    Rejects store-internal and coupon ranges (UPC 2/4/5, EAN 02/04/05/2x), ISBNs and
+    placeholder-looking codes (a repeated digit or one digit, then zeros, then a number).
     Shopify stores often fill "barcode" with 8-digit internal numbers, so EAN-8 is
     only accepted with ``allow_short``.
     """
@@ -421,7 +422,14 @@ def normalize_gtin(raw: str, allow_short: bool = False) -> str:
         return ""
     if len(code) == 13 and (code[0] == "2" or code.startswith(("978", "979"))):
         return ""
+    if _PLACEHOLDER_PREFIX.match(code):
+        return ""
     return code
+
+
+# "888000002060", "700000000023": a store's item number padded onto a made-up prefix,
+# not a code any GS1 member was issued.
+_PLACEHOLDER_PREFIX = re.compile(r"^(\d)\1\1(?:000)|^\d00000")
 
 
 def upc_check_digit_any(body: str) -> str:

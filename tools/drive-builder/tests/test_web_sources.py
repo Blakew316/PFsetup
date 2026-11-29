@@ -26,6 +26,8 @@ def test_normalize_gtin_keeps_only_real_retail_codes():
     assert normalize_gtin("2001234567893") == ""                     # EAN 2x: in-store
     assert normalize_gtin("9780306406157") == ""                     # ISBN
     assert normalize_gtin("000000000000") == "" and normalize_gtin("") == ""
+    assert normalize_gtin("888000002060") == "" and normalize_gtin("700000000023") == ""  # item no. on a fake prefix
+    assert normalize_gtin("742900041447") == "742900041447"  # item no. as GS1 item reference: normal
 
 
 def test_store_vendors_map_to_the_brand_names_already_used():
