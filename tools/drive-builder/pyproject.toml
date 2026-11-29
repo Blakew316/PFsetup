@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skyshow-builder"
+name = "pf-fireworks-builder"
 version = "0.1.0"
-description = "Turns a merchant's product spreadsheet into a SkyShow demo drive (downloads with yt-dlp, converts to TV-safe MP4, writes the catalog)."
+description = "Turns a merchant's product spreadsheet into a PF Fireworks demo drive (downloads with yt-dlp, converts to TV-safe MP4, writes the catalog)."
 requires-python = ">=3.9"
 dependencies = [
   "yt-dlp>=2024.1.0",
@@ -16,10 +16,10 @@ dependencies = [
 test = ["pytest>=7"]
 
 [project.scripts]
-skyshow = "skyshow_builder.cli:main"
+pf-fireworks = "pf_builder.cli:main"
 
 [tool.setuptools]
-packages = ["skyshow_builder"]
+packages = ["pf_builder"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

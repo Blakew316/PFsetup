@@ -1,0 +1,183 @@
+"""The PF Fireworks product database.
+
+One row per real-world product: name, brand, supplier SKU, the UPC barcodes seen
+on its boxes, category, and its demo video. Nobody publishes UPCs for fireworks,
+so the database learns them: every time a merchant links a scanned box to a
+product (``pf-fireworks link``), that barcode is saved here and works for every
+store after that.
+
+The file ships inside the tool (``data/products.csv``) so it works offline. A
+merchant's own copy can be passed with ``--db``.
+"""
+
+from __future__ import annotations
+
+import csv
+import difflib
+import io
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from .barcode import match_key
+
+BUNDLED = Path(__file__).with_name("data") / "products.csv"
+COLUMNS = ["name", "brand", "sku", "upcs", "category", "video_url", "video_title",
+           "video_channel", "confidence", "aliases", "updated"]
+
+
+def name_key(name: str) -> str:
+    """Comparable form of a product name ("High Falutin'" == "high falutin")."""
+    text = name.lower().replace("&", " and ")
+    text = re.sub(r"['’`]", "", text)
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@dataclass
+class Record:
+    name: str
+    brand: str = ""
+    sku: str = ""
+    upcs: list[str] = field(default_factory=list)
+    category: str = ""
+    video_url: str = ""
+    video_title: str = ""
+    video_channel: str = ""
+    confidence: str = ""
+    aliases: list[str] = field(default_factory=list)
+    updated: str = ""
+
+    def names(self) -> list[str]:
+        return [self.name, *self.aliases]
+
+    def code_keys(self) -> set[str]:
+        return {k for k in (match_key(c) for c in [self.sku, *self.upcs]) if k}
+
+
+class ProductDB:
+    def __init__(self, records: list[Record] | None = None, path: Path | None = None):
+        self.records = records or []
+        self.path = path
+
+    # ---- loading / saving -------------------------------------------------
+    @classmethod
+    def load(cls, path: Path | None = None) -> "ProductDB":
+        path = Path(path) if path else BUNDLED
+        if not path.exists():
+            return cls([], path)
+        records = []
+        with path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                records.append(Record(
+                    name=row.get("name", ""),
+                    brand=row.get("brand", ""),
+                    sku=row.get("sku", ""),
+                    upcs=[u for u in row.get("upcs", "").split("|") if u.strip()],
+                    category=row.get("category", ""),
+                    video_url=row.get("video_url", ""),
+                    video_title=row.get("video_title", ""),
+                    video_channel=row.get("video_channel", ""),
+                    confidence=row.get("confidence", ""),
+                    aliases=[a for a in row.get("aliases", "").split("|") if a.strip()],
+                    updated=row.get("updated", ""),
+                ))
+        return cls(records, path)
+
+    def save(self, path: Path | None = None) -> None:
+        path = Path(path or self.path or BUNDLED)
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(COLUMNS)
+        for r in sorted(self.records, key=lambda r: (r.brand.lower(), name_key(r.name))):
+            writer.writerow([r.name, r.brand, r.sku, "|".join(r.upcs), r.category, r.video_url,
+                             r.video_title, r.video_channel, r.confidence, "|".join(r.aliases), r.updated])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(buffer.getvalue(), encoding="utf-8")
+
+    # ---- lookups ----------------------------------------------------------
+    def by_code(self, code: str) -> Record | None:
+        key = match_key(code)
+        if not key:
+            return None
+        return next((r for r in self.records if key in r.code_keys()), None)
+
+    def by_name(self, name: str, brand: str = "", cutoff: float = 0.88) -> Record | None:
+        """Exact (normalized) name or alias first, then a close fuzzy match."""
+        wanted = name_key(name)
+        if not wanted:
+            return None
+        candidates = [r for r in self.records if not brand or not r.brand
+                      or name_key(r.brand).split()[0] == name_key(brand).split()[0]]
+        for record in candidates:
+            if wanted in {name_key(n) for n in record.names()}:
+                return record
+        best, best_score = None, cutoff
+        for record in candidates:
+            for known in record.names():
+                score = difflib.SequenceMatcher(None, wanted, name_key(known)).ratio()
+                if score > best_score:
+                    best, best_score = record, score
+        return best
+
+    def find(self, *, code: str = "", sku: str = "", name: str = "", brand: str = "") -> Record | None:
+        return (self.by_code(code) if code else None) or (self.by_code(sku) if sku else None) \
+            or (self.by_name(name, brand) if name else None)
+
+    def suggest(self, text: str, limit: int = 6) -> list[Record]:
+        """Name search for the interactive linker: substring hits first, then fuzzy."""
+        wanted = name_key(text)
+        scored = []
+        for record in self.records:
+            keys = [name_key(n) for n in record.names()]
+            if any(wanted and wanted in k for k in keys):
+                scored.append((2.0, record))
+            else:
+                score = max(difflib.SequenceMatcher(None, wanted, k).ratio() for k in keys)
+                if score > 0.5:
+                    scored.append((score, record))
+        scored.sort(key=lambda pair: -pair[0])
+        return [r for _, r in scored[:limit]]
+
+    # ---- learning ---------------------------------------------------------
+    def upsert(self, incoming: Record) -> Record:
+        """Merge what we learned into an existing record, or add a new one.
+
+        Never overwrites a verified video with a guess, and never drops codes.
+        """
+        existing = self.find(sku=incoming.sku, name=incoming.name, brand=incoming.brand)
+        if existing is None:
+            for upc in incoming.upcs:
+                existing = self.by_code(upc)
+                if existing:
+                    break
+        today = date.today().isoformat()
+        if existing is None:
+            incoming.updated = today
+            self.records.append(incoming)
+            return incoming
+        for attr in ("brand", "sku", "category"):
+            if not getattr(existing, attr) and getattr(incoming, attr):
+                setattr(existing, attr, getattr(incoming, attr))
+        for upc in incoming.upcs:
+            if match_key(upc) not in existing.code_keys():
+                existing.upcs.append(upc)
+        if incoming.name and name_key(incoming.name) not in {name_key(n) for n in existing.names()}:
+            existing.aliases.append(incoming.name)
+        rank = {"verified": 3, "high": 2, "medium": 1, "low": 0, "": -1}
+        if incoming.video_url and rank.get(incoming.confidence, 0) > rank.get(existing.confidence, -1):
+            existing.video_url = incoming.video_url
+            existing.video_title = incoming.video_title
+            existing.video_channel = incoming.video_channel
+            existing.confidence = incoming.confidence
+        existing.updated = today
+        return existing
+
+    def learn_code(self, record: Record, code: str) -> bool:
+        """Remember that ``code`` is printed on ``record``'s box. False if already known."""
+        if match_key(code) in record.code_keys():
+            return False
+        record.upcs.append(code.strip())
+        record.updated = date.today().isoformat()
+        return True

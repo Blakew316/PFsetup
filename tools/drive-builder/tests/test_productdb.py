@@ -1,0 +1,41 @@
+from pf_builder.productdb import ProductDB, Record, name_key
+
+
+def test_name_key_ignores_case_and_punctuation():
+    assert name_key("High Falutin'") == name_key("high falutin")
+    assert name_key("Stop Looking... I Found It!") == "stop looking i found it"
+
+
+def test_find_by_upc_sku_name_and_fuzzy_name(tmp_path):
+    db = ProductDB([Record(name="Saturn Missiles 100 Shot", brand="World Class", sku="",
+                           upcs=["071234567890"])], tmp_path / "db.csv")
+    db.upsert(Record(name="Light Brigade", brand="Brothers Pyrotechnics", sku="BP2453"))
+    assert db.by_code("0071234567890").name == "Saturn Missiles 100 Shot"  # EAN-13 form of the UPC
+    assert db.by_code("bp-2453").name == "Light Brigade"
+    assert db.by_name("light brigade").sku == "BP2453"
+    assert db.by_name("Saturn Missles 100 shot").name == "Saturn Missiles 100 Shot"  # merchant typo
+    assert db.by_name("Nothing Like It") is None
+
+
+def test_upsert_merges_without_losing_codes_or_good_videos(tmp_path):
+    db = ProductDB([], tmp_path / "db.csv")
+    first = db.upsert(Record(name="Bump Bear", sku="P5011", video_url="https://y/verified", confidence="verified"))
+    db.upsert(Record(name="Bump Bear 16's", sku="P5011", brand="Winda Fireworks", upcs=["123456789012"],
+                     video_url="https://y/guess", confidence="medium"))
+    assert len(db.records) == 1
+    assert first.brand == "Winda Fireworks"
+    assert first.upcs == ["123456789012"]
+    assert "Bump Bear 16's" in first.aliases
+    assert first.video_url == "https://y/verified"
+
+
+def test_learn_code_and_round_trip(tmp_path):
+    path = tmp_path / "db.csv"
+    db = ProductDB([], path)
+    record = db.upsert(Record(name="Zeus", category="Artillery Shells"))
+    assert db.learn_code(record, "012345678905")
+    assert not db.learn_code(record, "12345678905")  # same barcode, different length
+    db.save()
+    again = ProductDB.load(path)
+    assert again.by_code("012345678905").name == "Zeus"
+    assert [r.name for r in again.suggest("zeu")] == ["Zeus"]

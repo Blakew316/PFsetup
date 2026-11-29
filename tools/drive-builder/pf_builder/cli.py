@@ -1,0 +1,362 @@
+"""Command line for PF Fireworks drives.
+
+    pf-fireworks build products.xlsx E:\\          build a drive from a spreadsheet
+    pf-fireworks add 071234567890 "Dragon Fury" URL E:\\   add or replace one product
+    pf-fireworks check E:\\                         check a finished drive
+    pf-fireworks fix E:\\                           convert loose videos to TV-safe MP4
+    pf-fireworks template products.csv              write a blank spreadsheet to fill in
+    pf-fireworks find-videos inventory.xlsx         find demo videos, SKUs and brands by name
+    pf-fireworks link products.csv                  scan boxes to attach their barcodes
+    pf-fireworks import-receipt order.txt           turn supplier order text into products.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+from . import LIBRARY_DIR, VIDEOS_DIR, __version__
+from .build import build, library_dir
+from .catalog import Store
+from .media import MediaError, make_tv_safe, require_ffmpeg, yt_dlp_command
+from .naming import parse_stem
+from .sheet import ProductRow, read_sheet
+from .validate import validate
+
+TEMPLATE_HEADER = "code,name,video_url,brand,category,shots,price,start,end,effects,description\n"
+TEMPLATE_EXAMPLE = (
+    '071234567890,Dragon Fury,https://www.youtube.com/watch?v=VIDEO_ID,Example Brand,500g Cake,36,$89.99,0:05,0:50,'
+    '"gold crackle, red peony",Huge finale with crackling gold willows\n'
+)
+
+
+def _print_report(report) -> int:
+    print()
+    print(f"Drive folder: {report.library}")
+    print(f"  added {report.count('added')}, updated {report.count('updated')}, "
+          f"unchanged {report.count('unchanged')}, problems {len(report.failed)}")
+    if report.failed:
+        print("\nThese products need attention (everything else is done):")
+        for outcome in sorted(report.failed, key=lambda o: o.row.row):
+            print(f"  row {outcome.row.row}: {outcome.row.name or '(no name)'} — {outcome.message}")
+    if report.orphans and not report.pruned:
+        print(f"\n{len(report.orphans)} video(s) on the drive aren't in this spreadsheet. "
+              "The TV still plays them by the barcode in their file name. Use --prune to delete them.")
+    for path in report.pruned:
+        print(f"  deleted {path.name}")
+    return 1 if report.failed else 0
+
+
+def cmd_build(args) -> int:
+    require_ffmpeg()
+    yt_dlp_command()
+    sheet = read_sheet(args.sheet)
+    if sheet.missing_columns:
+        print(f"The spreadsheet needs these columns: {', '.join(sheet.missing_columns)}.\n"
+              f"Run 'pf-fireworks template products.csv' to see the expected layout.", file=sys.stderr)
+        return 2
+    if sheet.unknown_columns:
+        print(f"Ignoring columns: {', '.join(sheet.unknown_columns)}")
+    print(f"{len(sheet.rows)} products in {Path(args.sheet).name} ({len(sheet.bad)} with problems)\n")
+    if args.dry_run:
+        for row in sheet.bad:
+            print(f"  row {row.row}: {row.name or '(no name)'} — {'; '.join(row.problems)}")
+        return 1 if sheet.bad else 0
+    store = Store(name=args.store_name, tagline=args.tagline) if args.store_name else None
+    report = build(
+        sheet.rows, Path(args.drive), sheet_dir=Path(args.sheet).resolve().parent, store=store,
+        jobs=args.jobs, prune=args.prune, keep_downloads=args.keep_downloads,
+    )
+    return _print_report(report)
+
+
+def cmd_add(args) -> int:
+    require_ffmpeg()
+    row = ProductRow(row=1, codes=[c.strip() for c in args.codes.split(",") if c.strip()],
+                     name=args.name.strip(), source=args.url.strip(),
+                     brand=args.brand or "", category=args.category or "", price=args.price or "",
+                     shots=args.shots)
+    if not row.keys:
+        row.problems.append("no usable product code")
+    report = build([row], Path(args.drive), jobs=1)
+    return _print_report(report)
+
+
+def cmd_check(args) -> int:
+    library = library_dir(Path(args.drive))
+    result = validate(library, deep=shutil.which("ffprobe") is not None)
+    print(f"{library}: {result.products} products in the catalog, {result.loose_videos} extra videos named by barcode")
+    for error in result.errors:
+        print(f"  ✗ {error}")
+    for warning in result.warnings:
+        print(f"  ! {warning}")
+    if result.ok:
+        print("Drive is ready. Plug it into the TV box.")
+    return 0 if result.ok else 1
+
+
+def cmd_fix(args) -> int:
+    """Convert loose (non-catalog) videos that aren't TV-safe MP4 files."""
+    require_ffmpeg()
+    videos = library_dir(Path(args.drive)) / VIDEOS_DIR
+    failures = 0
+    for video in sorted(videos.iterdir()):
+        if video.suffix.lower() not in (".mkv", ".webm", ".mov", ".m4v", ".mp4") or video.name.startswith("."):
+            continue
+        if parse_stem(video.stem) is None:
+            continue
+        target = video.with_suffix(".mp4")
+        try:
+            from .media import probe
+            if video.suffix.lower() == ".mp4" and probe(video).tv_safe:
+                continue
+            print(f"  ⚙ {video.name}")
+            temp = video.with_name(video.stem + ".fixed.mp4")
+            make_tv_safe(video, temp)
+            video.unlink()
+            temp.replace(target)
+        except MediaError as error:
+            failures += 1
+            print(f"  ✗ {video.name}: {error}")
+    print("Done." if not failures else f"{failures} video(s) could not be converted.")
+    return 1 if failures else 0
+
+
+def cmd_template(args) -> int:
+    path = Path(args.path)
+    if path.exists() and not args.force:
+        print(f"{path} already exists (use --force to overwrite)", file=sys.stderr)
+        return 2
+    path.write_text(TEMPLATE_HEADER + TEMPLATE_EXAMPLE, encoding="utf-8")
+    print(f"Wrote {path}. Fill in one row per product, then run: pf-fireworks build {path} <drive>")
+    return 0
+
+
+def _default_out(sheet: str, suffix: str) -> Path:
+    path = Path(sheet)
+    return path.with_name(f"{path.stem}{suffix}.csv")
+
+
+def cmd_find_videos(args) -> int:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .inventory import write_products
+    from .lookup import lookup
+    from .productdb import ProductDB, Record
+
+    yt_dlp_command()
+    sheet = read_sheet(args.sheet)
+    if "name" in sheet.missing_columns:
+        print("The list needs a product name column.", file=sys.stderr)
+        return 2
+    db = ProductDB.load(args.db)
+    rows = [r for r in sheet.rows if r.name]
+    extra: dict[int, dict] = {}
+
+    def work(row):
+        if row.source and not args.redo:
+            return row, {"match": "yours"}, None
+        record = db.find(code=row.codes[0] if row.codes else "", sku=row.sku, name=row.name, brand=row.brand)
+        if record and record.video_url and record.confidence in ("verified", "high") and not args.redo:
+            return row, {"match": f"{record.confidence} (database)", "video_title": record.video_title,
+                         "video_channel": record.video_channel}, record
+        result = lookup(row.name, sku=row.sku or (record.sku if record else ""),
+                        brand=row.brand or (record.brand if record else ""), category=row.category)
+        info = {"match": result.confidence}
+        if result.best:
+            info.update(video_title=result.best.title, video_channel=result.best.channel)
+            for i, alt in enumerate(result.alternates[:2], start=1):
+                info[f"alternate_{i}"] = alt.url
+        return row, info, result
+
+    print(f"Looking up {len(rows)} products (this takes a few seconds each)...\n")
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for row, info, found in pool.map(work, rows):
+            if isinstance(found, Record):
+                row.source = row.source or found.video_url
+                row.sku = row.sku or found.sku
+                row.brand = row.brand or found.brand
+                if not row.codes:
+                    row.codes = list(found.upcs)
+            elif found is not None:
+                if found.best and found.confidence != "none":
+                    row.source = found.best.url
+                row.sku = row.sku or found.sku
+                row.brand = row.brand or found.brand
+                if found.best and found.confidence in ("high", "medium"):
+                    db.upsert(Record(name=row.name, brand=row.brand, sku=row.sku, upcs=list(row.codes),
+                                     category=row.category, video_url=found.best.url,
+                                     video_title=found.best.title, video_channel=found.best.channel,
+                                     confidence=found.confidence))
+            extra[row.row] = info
+            mark = {"high": "✓", "verified": "✓", "medium": "~", "low": "?", "none": "✗"}
+            print(f"  {mark.get(info['match'].split()[0], '•')} {row.name:<34} {info['match']:<18} "
+                  f"{(info.get('video_title') or '')[:60]}")
+
+    out = Path(args.output) if args.output else _default_out(args.sheet, "-videos")
+    write_products(rows, out, extra)
+    db.save()
+    counts = {}
+    for info in extra.values():
+        counts[info["match"].split()[0]] = counts.get(info["match"].split()[0], 0) + 1
+    print(f"\nWrote {out}")
+    print("  " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
+    print("Open it and check rows marked medium / low / none before building the drive.")
+    return 0
+
+
+def cmd_link(args) -> int:
+    """Walk the shelves: scan a box, pick the product, its barcode is saved."""
+    from .barcode import match_key
+    from .inventory import write_products
+    from .productdb import ProductDB, Record, name_key
+
+    sheet = read_sheet(args.sheet)
+    rows = [r for r in sheet.rows if r.name]
+    db = ProductDB.load(args.db)
+    path = Path(args.sheet) if Path(args.sheet).suffix.lower() == ".csv" else _default_out(args.sheet, "-linked")
+    print("Scan a box with the barcode scanner (or type the code). Type q to finish.\n")
+    while True:
+        try:
+            code = input("Scan > ").strip()
+        except EOFError:
+            break
+        if code.lower() in ("q", "quit", "exit"):
+            break
+        key = match_key(code)
+        if not key:
+            continue
+        owner = next((r for r in rows if key in r.keys), None)
+        if owner:
+            print(f"  Already linked to {owner.name}.\n")
+            continue
+        known = db.by_code(code)
+        choices = []
+        if known:
+            choices = [r for r in rows if name_key(r.name) in {name_key(n) for n in known.names()}]
+            if choices:
+                print(f"  The PF database knows this box: {known.name} ({known.brand or 'unknown brand'})")
+        if not choices:
+            text = input("  Not linked yet. Type part of the product name: ").strip()
+            needle = name_key(text)
+            choices = [r for r in rows if needle and needle in name_key(r.name)]
+            if not choices:
+                import difflib
+                names = {name_key(r.name): r for r in rows}
+                close = difflib.get_close_matches(needle, list(names), n=6, cutoff=0.5)
+                choices = [names[c] for c in close]
+        if not choices:
+            print("  No product with that name in the list. Skipped.\n")
+            continue
+        for number, row in enumerate(choices[:9], start=1):
+            print(f"    {number}. {row.name}  {('(' + row.category + ')') if row.category else ''}")
+        pick = input("  Which one? (number, Enter to skip) ").strip()
+        if not pick.isdigit() or not 1 <= int(pick) <= len(choices[:9]):
+            print("  Skipped.\n")
+            continue
+        row = choices[int(pick) - 1]
+        row.codes.append(code)
+        record = db.find(sku=row.sku, name=row.name, brand=row.brand) or db.upsert(
+            Record(name=row.name, brand=row.brand, sku=row.sku, category=row.category))
+        db.learn_code(record, code)
+        write_products(rows, path)  # save after every scan
+        db.save()
+        print(f"  ✓ {code} → {row.name}\n")
+    print(f"Saved to {path}")
+    return 0
+
+
+def cmd_import_receipt(args) -> int:
+    from .inventory import parse_receipt, write_products
+
+    text = Path(args.receipt).read_text(encoding="utf-8", errors="replace")
+    if Path(args.receipt).suffix.lower() == ".pdf":
+        import subprocess
+        result = subprocess.run(["pdftotext", "-layout", args.receipt, "-"], capture_output=True, text=True)
+        text = result.stdout
+    rows = parse_receipt(text)
+    if not rows:
+        print("No products found. The text needs a product name line followed by 'SKU : ...'.", file=sys.stderr)
+        return 1
+    out = Path(args.output) if args.output else _default_out(args.receipt, "-products")
+    write_products(rows, out)
+    for row in rows:
+        print(f"  {row.sku:<12} {row.name}")
+    print(f"\nWrote {len(rows)} products to {out}. Next: pf-fireworks find-videos {out}")
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="pf-fireworks", description="Build PF Fireworks demo drives.")
+    p.add_argument("--version", action="version", version=f"pf-fireworks {__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    b = sub.add_parser("build", help="build or update a drive from a spreadsheet")
+    b.add_argument("sheet", help="products spreadsheet (.csv or .xlsx)")
+    b.add_argument("drive", help=f"the USB drive (or its {LIBRARY_DIR} folder)")
+    b.add_argument("--jobs", type=int, default=3, help="videos to download at once (default 3)")
+    b.add_argument("--store-name", help="store name shown on the TV")
+    b.add_argument("--tagline", default="Scan any firework to watch it light up the sky")
+    b.add_argument("--prune", action="store_true", help="delete videos that aren't in the spreadsheet")
+    b.add_argument("--keep-downloads", action="store_true", help="keep original downloads in .pf-cache")
+    b.add_argument("--dry-run", action="store_true", help="only check the spreadsheet")
+    b.set_defaults(func=cmd_build)
+
+    a = sub.add_parser("add", help="add or replace one product")
+    a.add_argument("codes", help="barcode (several: separate with commas)")
+    a.add_argument("name", help="product name, in quotes")
+    a.add_argument("url", help="video link")
+    a.add_argument("drive", help="the USB drive")
+    a.add_argument("--brand"); a.add_argument("--category"); a.add_argument("--price")
+    a.add_argument("--shots", type=int)
+    a.set_defaults(func=cmd_add)
+
+    c = sub.add_parser("check", help="check a finished drive")
+    c.add_argument("drive")
+    c.set_defaults(func=cmd_check)
+
+    f = sub.add_parser("fix", help="convert loose videos to TV-safe MP4")
+    f.add_argument("drive")
+    f.set_defaults(func=cmd_fix)
+
+    fv = sub.add_parser("find-videos", help="find demo videos, SKUs and brands from product names")
+    fv.add_argument("sheet", help="product or inventory list (.csv or .xlsx)")
+    fv.add_argument("-o", "--output", help="where to write the result (default: <list>-videos.csv)")
+    fv.add_argument("--jobs", type=int, default=4, help="searches at once (default 4)")
+    fv.add_argument("--redo", action="store_true", help="search again even for rows that have a video")
+    fv.add_argument("--db", help="product database file (default: the one shipped with the tool)")
+    fv.set_defaults(func=cmd_find_videos)
+
+    ln = sub.add_parser("link", help="scan boxes to attach their barcodes to products")
+    ln.add_argument("sheet", help="products.csv")
+    ln.add_argument("--db", help="product database file")
+    ln.set_defaults(func=cmd_link)
+
+    ir = sub.add_parser("import-receipt", help="turn supplier order text or PDF into products.csv")
+    ir.add_argument("receipt", help=".txt or .pdf")
+    ir.add_argument("-o", "--output")
+    ir.set_defaults(func=cmd_import_receipt)
+
+    t = sub.add_parser("template", help="write a blank product spreadsheet")
+    t.add_argument("path", nargs="?", default="products.csv")
+    t.add_argument("--force", action="store_true")
+    t.set_defaults(func=cmd_template)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except MediaError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\nStopped. Run the same command again to pick up where it left off.", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

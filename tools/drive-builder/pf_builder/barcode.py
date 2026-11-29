@@ -62,8 +62,11 @@ def looks_lossy(raw: str | None) -> bool:
 
 
 def split_codes(cell: str | None) -> list[str]:
-    """Split a spreadsheet cell that may list several codes (``a, b | c``)."""
+    """Split a spreadsheet cell that may list several codes (``a, b | c``).
+
+    ``/`` is *not* a separator: supplier SKUs such as ``BP2975/G`` contain it.
+    """
     if cell is None:
         return []
-    parts = re.split(r"[,;|/\n]+", str(cell))
+    parts = re.split(r"[,;|\n]+", str(cell))
     return [p.strip() for p in parts if p.strip()]
