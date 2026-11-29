@@ -36,10 +36,16 @@ def money(v):
     except Exception:
         return None
 
+SITE_COUNTS = {}
+REFUSED = ["miraclefireworks.com", "brightstarfireworks.com", "superiorfireworks.com", "lidufireworks.com",
+           "krazykevin.com", "mrfireworks.com", "shockwavefireworks.com", "bigboomfireworks.com", "jjfireworks.com",
+           "captainboom.com", "youtube.com (single-video pages ask for sign-in; channel listings were used)"]
+
 def main():
     db = list(csv.DictReader(open(DB)))
     import rows as staged
     rows = staged.load(str(HERE / "out"))
+    SITE_COUNTS.update(collections.Counter(r["store"] for r in rows))
     for r in rows:
         r["brand"] = staged.store_brand(r["store"], r.get("brand") or "")
         r["name"] = staged.product_name(r["name"])
@@ -70,8 +76,14 @@ def main():
             ck = core(r["name"])
             cands = by_core.get(ck, []) if len(ck) >= 4 else []
             rb = brand_key(r.get("brand"))
-            if rb: cands = [i for i in cands if not db[i]["brand"] or brand_key(db[i]["brand"]) == rb]
-            if len(cands) == 1: hit = cands[0]
+            if rb:
+                same = [i for i in cands if brand_key(db[i]["brand"]) == rb]
+                cands = same or [i for i in cands if not db[i]["brand"]]
+            if len(cands) == 1:
+                hit = cands[0]
+            elif cands and rb and all(brand_key(db[i]["brand"]) == rb for i in cands):
+                # the same maker's product listed more than once: join the best-documented copy
+                hit = max(cands, key=lambda i: (bool(db[i]["upcs"]), bool(db[i]["video_url"]), bool(db[i]["sku"])))
         if hit is None: loose.append(r)
         else: attached[hit].append(r)
     clusters, ckey = [], {}
@@ -98,8 +110,16 @@ def main():
         it = next((detail[(s.rsplit("-", 0)[0], skus[0])] for s in sources if skus and (s, skus[0]) in detail), None) if skus else None
         if it is None and skus:
             it = next((detail[(s, skus[0])] for s in sources if (s, skus[0]) in detail), None)
-        sup = "; ".join(f"{s.replace('pricelist-', '')}: {supplier[s][skus[0]]}" for s in sources if skus and s in supplier and skus[0] in supplier[s])
+        # every item number on the product, in that brand's own lists or lists it came from
+        codes_up = [c.upper() for c in skus + other + codes]
+        bk = brand_key(brand)
+        sup = "; ".join(dict.fromkeys(
+            f"{label.replace('pricelist-', '')}: {prices[c]}" for label, prices in supplier.items()
+            if label in sources or (bk and bk in label) for c in codes_up if c in prices))
         shelf = [(w["store"], money(w.get("price"))) for w in web if w["store"] not in CASE_STORES and money(w.get("price"))]
+        if len(shelf) >= 3:  # one store's per-piece or misread price is not the product's price
+            mid = statistics.median(p for _, p in shelf)
+            shelf = [(s, p) for s, p in shelf if mid / 4 <= p <= mid * 4]
         case = [(w["store"], money(w.get("price"))) for w in web if w["store"] in CASE_STORES and money(w.get("price"))]
         videos = [base["video_url"]] if base and base["video_url"] else []
         for w in web:
@@ -111,7 +131,13 @@ def main():
         if not names: names = [_clean_shop_name(web[0]["name"])]
         out.append({
             "Brand": brand, "Product": names[0], "Item number": ", ".join(skus + [o for o in other if o not in skus]),
-            "Barcodes": ", ".join(barcodes), "Category": cat, "Shots": shots, "Duration": dur,
+            "Barcodes": ", ".join(barcodes),
+            # what stores call it in their own systems: often the maker's number, not always
+            "Store SKUs": ", ".join(list(dict.fromkeys(
+                str(w["sku"]).strip().upper() for w in web
+                if w.get("sku") and re.search(r"\d", str(w["sku"])) and 3 < len(str(w["sku"]).strip()) <= 20
+                and not normalize_gtin(str(w["sku"]).strip())))[:4]),
+            "Category": cat, "Shots": shots, "Duration": dur,
             "Shelf price (low)": min(p for _, p in shelf) if shelf else "", "Shelf price (high)": max(p for _, p in shelf) if shelf else "",
             "Shelf price (median)": round(statistics.median(p for _, p in shelf), 2) if shelf else "",
             "Case price online (low)": min(p for _, p in case) if case else "",
@@ -137,13 +163,13 @@ def write(out, path, stats):
     for r in out: ws.append([r[h] for h in heads])
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1C1C1E"); c.alignment = Alignment(wrap_text=True, vertical="top")
-    widths = {"Brand": 20, "Product": 34, "Item number": 14, "Barcodes": 30, "Category": 18, "Description": 60, "Prices by store": 50,
+    widths = {"Brand": 20, "Product": 34, "Item number": 14, "Barcodes": 30, "Store SKUs": 18, "Category": 18, "Description": 60, "Prices by store": 50,
               "Demo video": 44, "More videos": 40, "Product page": 40, "Image": 30, "Sources": 40, "Supplier price (your price lists)": 34}
     for i, h in enumerate(heads, 1):
         ws.column_dimensions[get_column_letter(i)].width = widths.get(h, 12)
         for cell in ws.iter_cols(min_col=i, max_col=i, min_row=2):
             for c in cell:
-                if h in ("Item number", "Barcodes"): c.number_format = "@"
+                if h in ("Item number", "Barcodes", "Store SKUs"): c.number_format = "@"
                 if h.startswith(("Shelf", "Case")) and c.value != "": c.number_format = '"$"#,##0.00'
                 if h in ("Demo video", "Product page") and c.value:
                     c.hyperlink = c.value; c.font = Font(color="0563C1", underline="single")
@@ -153,6 +179,13 @@ def write(out, path, stats):
     s.column_dimensions["A"].width = 60; s.column_dimensions["B"].width = 14
     for row in s.iter_rows():
         if row[0].value and row[1].value is None: row[0].font = Font(bold=True)
+    src = book.create_sheet("Sites")
+    src.append(["Site", "Listings read", "Kind"])
+    for site, n in sorted(SITE_COUNTS.items(), key=lambda kv: -kv[1]):
+        src.append([site, n, "case / wholesale" if site in CASE_STORES else "store or maker"])
+    src.append([]); src.append(["Refused automated reading (skipped, not worked around)", None, None])
+    for site in REFUSED: src.append([site, None, "robots.txt or 403"])
+    src.column_dimensions["A"].width = 44; src.column_dimensions["C"].width = 22
     book.save(path)
 
 if __name__ == "__main__":

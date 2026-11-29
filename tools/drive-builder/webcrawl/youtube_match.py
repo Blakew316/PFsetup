@@ -4,7 +4,7 @@ high:   the product's item number is in the title and the names share a word
 medium: after removing brand, item numbers and filler words, the title IS the product name,
         and exactly one product of that brand and one video on the channel have that name
 """
-import os, collections, glob, json, re, sys
+import collections, glob, json, os, re, sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
 from pf_builder.productdb import ProductDB, Record, names_agree, name_key, GENERIC_WORDS
 from pf_builder.lookup import NOT_A_DEMO, skus_in, match_sku
@@ -66,10 +66,18 @@ def main(apply=False):
             # 2) exact name within the brand
             c = title_core(t, brand)
             if len(c) < 5 or cores[c] != 1: continue
+            compact_title = re.sub(r"[^A-Z0-9]", "", t.upper())
+            title_skus = skus_in(t)
             for r in mine:
                 if not r.video_url and id(r) not in hits and rec_core(r.name) == c and rc[c] == 1:
-                    hits[id(r)] = (r, e, "medium", handle); stats["name"] += 1
-    print(f"{len(need)} products without a video; matched {len(hits)} ({stats['sku']} by item number, {stats['name']} by exact name)")
+                    code = re.sub(r"[^A-Z0-9]", "", (r.sku or "").upper())
+                    if code and len(code) >= 4 and code in compact_title:
+                        hits[id(r)] = (r, e, "high", handle); stats["name+sku"] += 1
+                    elif code and title_skus:
+                        continue  # the video names a different item number: another product
+                    else:
+                        hits[id(r)] = (r, e, "medium", handle); stats["name"] += 1
+    print(f"{len(need)} products without a video; matched {len(hits)} ({stats['sku']} by item number, {stats['name+sku']} by name and item number, {stats['name']} by exact name)")
     import random; random.seed(3)
     meds = [x for x in hits.values() if x[2] == "medium"]
     for r, e, conf, h in random.sample(meds, min(25, len(meds))): print(f"  [{conf}] {h}: {r.brand} | {r.sku} | {r.name}  <-  {e['title']}")

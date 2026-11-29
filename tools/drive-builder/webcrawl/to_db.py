@@ -18,7 +18,7 @@ MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Lege
           "cuttingedgefireworks.com": "Cutting Edge Fireworks", "skysongfireworks.com": "Skysong Fireworks",
           "www.pandafireworks.com": "Panda Fireworks", "boomerfireworks.com": "Boomer Fireworks", "winda-fireworks.com": "Winda Fireworks",
           "monkeymaniafireworks.com": "Monkey Mania Fireworks", "flashingfireworks.com": "", "dominatorfireworks.com": "Dominator Fireworks",
-          "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wincofireworks.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
+          "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
           "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": ""}
 
 # Maker sites whose "SKU" field holds something else (shot counts, internal ids)
