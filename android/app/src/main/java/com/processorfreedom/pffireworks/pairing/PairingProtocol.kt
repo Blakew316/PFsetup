@@ -21,6 +21,9 @@ import java.security.SecureRandom
  *  tv → phone  `hello` {store, demos}          reply to ping, and on TV start
  *  phone → tv  `scan` {id, code}
  *  tv → phone  `result` {id, found, name?, brand?, category?}
+ *  phone → tv  `list` {}                       ask for the drive's products (to link a barcode)
+ *  tv → phone  `products` {page, pages, items: [{v, n, b, c}]}
+ *  phone → tv  `link` {id, code, video}        this barcode is that product; TV saves and plays it
  */
 object PairingProtocol {
     const val TOPIC_PREFIX = "realtime:pf-pair-"

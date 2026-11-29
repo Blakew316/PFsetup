@@ -346,12 +346,85 @@ def cmd_export_web(args) -> int:
     out = []
     for r in db.records:
         video = re.search(r"(?:v=|youtu\.be/)([\w-]{11})", r.video_url or "")
+        good = r.confidence in ("verified", "high", "medium")
         item = {"n": r.name, "a": r.aliases, "s": r.sku, "u": r.upcs, "b": r.brand, "c": r.category,
-                "v": video.group(1) if video and r.confidence in ("verified", "high", "medium") else "",
-                "q": r.confidence if video else ""}
+                "v": video.group(1) if video and good else "",
+                # Direct video files (e.g. TNT's own MP4 previews) that aren't on YouTube.
+                "w": r.video_url if r.video_url and not video and good else "",
+                "q": r.confidence if (r.video_url and good) else ""}
         out.append({k: v for k, v in item.items() if v not in ("", [], None)})
     Path(args.output).write_text(json.dumps({"version": 1, "products": out}, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(out)} products to {args.output}")
+    return 0
+
+
+def cmd_import_list(args) -> int:
+    """Merge a state permissible-fireworks list (PDF or its text) into the product database."""
+    import subprocess
+
+    from .productdb import ProductDB
+    from .sources import parse_permissible_list
+
+    path = Path(args.file)
+    if path.suffix.lower() == ".pdf":
+        text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
+    else:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    records = parse_permissible_list(text, args.source)
+    db = ProductDB.load(args.db)
+    before = len(db.records)
+    for record in records:
+        db.merge_strict(record)
+    db.save()
+    print(f"{len(records)} products read; {len(db.records) - before} new, the rest merged into existing entries.")
+    return 0
+
+
+def cmd_import_tnt(args) -> int:
+    """Read UPCs and demo videos from TNT Fireworks product pages into the database."""
+    from .productdb import ProductDB
+    from .sources import crawl_tnt, tnt_record
+
+    db = ProductDB.load(args.db)
+    count = 0
+    for product in crawl_tnt(limit=args.limit, delay=args.delay):
+        db.merge_strict(tnt_record(product))
+        count += 1
+        if count % 25 == 0:
+            db.save()  # keep progress if the crawl is interrupted
+    db.save()
+    print(f"{count} TNT products with UPCs merged into the database.")
+    return 0
+
+
+def cmd_import_links(args) -> int:
+    """Merge barcodes that staff linked on the phone (pf-linked-barcodes.csv) into the database."""
+    import csv as _csv
+
+    from .barcode import match_key
+    from .productdb import ProductDB, Record
+
+    db = ProductDB.load(args.db)
+    added = conflicts = 0
+    for path in args.files:
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            for row in _csv.DictReader(handle):
+                upc, name = (row.get("upc") or "").strip(), (row.get("name") or "").strip()
+                if not match_key(upc) or not name:
+                    continue
+                owner = db.by_code(upc)
+                if owner and owner.name.lower() != name.lower() and name.lower() not in (a.lower() for a in owner.aliases):
+                    conflicts += 1
+                    print(f"  ! {upc} is already {owner.name!r}; a store linked it to {name!r}. Kept the existing entry.")
+                    continue
+                record = db.by_name(name, row.get("brand", "")) or db.upsert(
+                    Record(name=name, brand=row.get("brand", ""), category=row.get("category", "")))
+                if db.learn_code(record, upc):
+                    added += 1
+                if "scan" not in record.sources:
+                    record.sources.append("scan")
+    db.save()
+    print(f"{added} new barcodes learned" + (f", {conflicts} conflicts to review" if conflicts else ""))
     return 0
 
 
@@ -410,6 +483,23 @@ def parser() -> argparse.ArgumentParser:
     inst.add_argument("drive", help="the USB drive")
     inst.add_argument("--apk", required=True, help="the PF Fireworks .apk to put on the drive")
     inst.set_defaults(func=cmd_installer)
+
+    il = sub.add_parser("import-list", help="merge a state permissible-fireworks list into the product database")
+    il.add_argument("file", help="the list as PDF or pdftotext output")
+    il.add_argument("--source", default="state-list", help="label stored with each entry, e.g. va-2026")
+    il.add_argument("--db", help="product database file")
+    il.set_defaults(func=cmd_import_list)
+
+    it = sub.add_parser("import-tnt", help="read UPCs and demo videos from TNT Fireworks' website")
+    it.add_argument("--limit", type=int, help="only the first N product pages")
+    it.add_argument("--delay", type=float, default=1.0, help="seconds between page requests (default 1)")
+    it.add_argument("--db", help="product database file")
+    it.set_defaults(func=cmd_import_tnt)
+
+    lk = sub.add_parser("import-links", help="merge barcodes stores linked on the phone into the database")
+    lk.add_argument("files", nargs="+", help="pf-linked-barcodes.csv files exported from the phone app")
+    lk.add_argument("--db", help="product database file")
+    lk.set_defaults(func=cmd_import_links)
 
     ew = sub.add_parser("export-web", help="write the product database for the website's Upload page")
     ew.add_argument("output", nargs="?", default="../../web/products.json")

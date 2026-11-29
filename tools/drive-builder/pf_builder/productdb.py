@@ -24,7 +24,7 @@ from .barcode import match_key
 
 BUNDLED = Path(__file__).with_name("data") / "products.csv"
 COLUMNS = ["name", "brand", "sku", "upcs", "category", "video_url", "video_title",
-           "video_channel", "confidence", "aliases", "updated"]
+           "video_channel", "confidence", "aliases", "updated", "sources"]
 
 
 def name_key(name: str) -> str:
@@ -48,6 +48,8 @@ class Record:
     confidence: str = ""
     aliases: list[str] = field(default_factory=list)
     updated: str = ""
+    # Where this record's data came from (e.g. "va-2026", "tnt", "lookup", "scan").
+    sources: list[str] = field(default_factory=list)
 
     def names(self) -> list[str]:
         return [self.name, *self.aliases]
@@ -82,6 +84,7 @@ class ProductDB:
                     confidence=row.get("confidence", ""),
                     aliases=[a for a in row.get("aliases", "").split("|") if a.strip()],
                     updated=row.get("updated", ""),
+                    sources=[x for x in row.get("sources", "").split("|") if x.strip()],
                 ))
         return cls(records, path)
 
@@ -92,7 +95,8 @@ class ProductDB:
         writer.writerow(COLUMNS)
         for r in sorted(self.records, key=lambda r: (r.brand.lower(), name_key(r.name))):
             writer.writerow([r.name, r.brand, r.sku, "|".join(r.upcs), r.category, r.video_url,
-                             r.video_title, r.video_channel, r.confidence, "|".join(r.aliases), r.updated])
+                             r.video_title, r.video_channel, r.confidence, "|".join(r.aliases), r.updated,
+                             "|".join(r.sources)])
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(buffer.getvalue(), encoding="utf-8")
 
@@ -172,6 +176,42 @@ class ProductDB:
             existing.video_channel = incoming.video_channel
             existing.confidence = incoming.confidence
         existing.updated = today
+        return existing
+
+    def merge_strict(self, incoming: Record) -> Record:
+        """Bulk-import merge: joins only on the same SKU/UPC, or the exact same name and brand.
+
+        Fuzzy name matching is fine for one merchant's list, but across thousands of
+        products it would fuse different items ("Golden Flower" by two makers).
+        """
+        existing = None
+        for code in [incoming.sku, *incoming.upcs]:
+            existing = existing or (self.by_code(code) if code else None)
+        if existing is None:
+            key = name_key(incoming.name)
+            brand = name_key(incoming.brand)
+            existing = next((r for r in self.records
+                             if key in {name_key(n) for n in r.names()}
+                             and (not brand or not r.brand or name_key(r.brand) == brand)), None)
+        if existing is None:
+            incoming.updated = incoming.updated or date.today().isoformat()
+            self.records.append(incoming)
+            return incoming
+        for attr in ("brand", "sku", "category"):
+            if not getattr(existing, attr) and getattr(incoming, attr):
+                setattr(existing, attr, getattr(incoming, attr))
+        for upc in incoming.upcs:
+            if match_key(upc) not in existing.code_keys():
+                existing.upcs.append(upc)
+        if incoming.sku and match_key(incoming.sku) not in existing.code_keys():
+            existing.upcs.append(incoming.sku)  # a second item number for the same product
+        if incoming.name and name_key(incoming.name) not in {name_key(n) for n in existing.names()}:
+            existing.aliases.append(incoming.name)
+        if incoming.video_url and not existing.video_url:
+            existing.video_url, existing.video_title, existing.confidence = incoming.video_url, incoming.video_title, incoming.confidence
+        for src in incoming.sources:
+            if src not in existing.sources:
+                existing.sources.append(src)
         return existing
 
     def learn_code(self, record: Record, code: str) -> bool:

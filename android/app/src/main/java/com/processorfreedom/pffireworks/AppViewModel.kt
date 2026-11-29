@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.processorfreedom.pffireworks.library.LibraryLoader
+import com.processorfreedom.pffireworks.library.LinkStore
 import com.processorfreedom.pffireworks.library.LoadResult
 import com.processorfreedom.pffireworks.scan.Origin
 import com.processorfreedom.pffireworks.scan.ScanEvent
@@ -40,12 +41,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var playCounter = 0L
     private val startedAt = System.currentTimeMillis()
 
+    private val links = LinkStore(app)
+
+    /** Catalog and file names first, then barcodes staff linked from the phone. */
+    private fun findProduct(code: String) = _state.value.library?.index?.let { index ->
+        index.find(code) ?: links.videoFor(code)?.let(index::byVideo)
+    }
+
     private val phone = PhoneLink(
         context = app,
         relayUrl = BuildConfig.RELAY_URL,
         relayKey = BuildConfig.RELAY_KEY,
         scope = viewModelScope,
         onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
+        onLink = { id, code, video -> onLink(id, code, video) },
+        onListRequest = { sendProductList() },
         hello = {
             buildJsonObject {
                 put("store", _state.value.store.name)
@@ -67,6 +77,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+    }
+
+    /** Staff linked an unknown barcode to a product on the phone: remember it and play it. */
+    private fun onLink(replyTo: String, code: String, video: String) {
+        val product = _state.value.library?.index?.byVideo(video)
+        if (product != null) links.link(code, video)
+        onScan(ScanEvent(code, Origin.Phone), replyTo = replyTo)
+    }
+
+    /** Sends the drive's products to the phone in pages (realtime messages are size-limited). */
+    private fun sendProductList() {
+        val products = _state.value.library?.index?.products.orEmpty()
+        val pages = products.chunked(200).ifEmpty { listOf(emptyList()) }
+        pages.forEachIndexed { i, page ->
+            phone.send("products", buildJsonObject {
+                put("page", i); put("pages", pages.size)
+                put("items", kotlinx.serialization.json.JsonArray(page.map { p ->
+                    buildJsonObject { put("v", p.video); put("n", p.name); put("b", p.brand); put("c", p.category) }
+                }))
+            })
         }
     }
 
@@ -112,7 +143,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val current = _state.value
         val library = current.library
         _state.update { it.copy(lastScanAtMs = event.atMs) }
-        val product = library?.index?.find(event.code)
+        val product = findProduct(event.code)
         if (replyTo != null) {
             phone.send("result", buildJsonObject {
                 put("id", replyTo)

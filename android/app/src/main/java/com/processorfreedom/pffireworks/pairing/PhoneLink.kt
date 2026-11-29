@@ -30,6 +30,8 @@ class PhoneLink(
     private val relayKey: String,
     private val scope: CoroutineScope,
     private val onScan: (id: String, code: String) -> Unit,
+    private val onLink: (id: String, code: String, video: String) -> Unit = { _, _, _ -> },
+    private val onListRequest: () -> Unit = {},
     private val hello: () -> JsonObject,
 ) {
     enum class Status { Off, Connecting, Online }
@@ -108,6 +110,12 @@ class PhoneLink(
                 markPaired()
                 when (message.event) {
                     "ping" -> send("hello", hello())
+                    "list" -> onListRequest()
+                    "link" -> {
+                        val code = message.payload.string("code")?.trim().orEmpty()
+                        val video = message.payload.string("video").orEmpty()
+                        if (code.isNotEmpty() && code.length <= 64 && video.isNotEmpty()) onLink(message.payload.string("id").orEmpty(), code, video)
+                    }
                     "scan" -> {
                         val code = message.payload.string("code")?.trim().orEmpty()
                         if (code.isNotEmpty() && code.length <= 64) onScan(message.payload.string("id").orEmpty(), code)

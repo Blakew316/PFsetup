@@ -15,6 +15,9 @@ class LibraryIndex private constructor(
 ) {
     fun find(scanned: String): Product? = Barcode.matchKey(scanned).takeIf { it.isNotEmpty() }?.let(byKey::get)
 
+    /** The product whose video is at [video] (used for barcodes staff linked on the shelf). */
+    fun byVideo(video: String): Product? = products.firstOrNull { it.video == video }
+
     val isEmpty: Boolean get() = products.isEmpty()
 
     companion object {

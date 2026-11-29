@@ -10,6 +10,13 @@ and plays it.
 You only need a computer, the USB drive, and an internet connection. Plan on
 about 15 minutes for the one-time setup.
 
+> **Easiest way: let the website write your download script.** Open
+> **https://blakew316.github.io/PFsetup/upload**, choose your inventory spreadsheet
+> (Excel or CSV), and the page matches your products to demo videos and item numbers.
+> Tap any product to add its barcode or a video link, then tap **Download script for
+> Windows** (or Mac). Do the one-time setup below, put the script in the drive's
+> `PFFireworks/videos` folder, and double-click it. Your file never leaves your computer.
+>
 > **Prefer not to do this yourself?** Send us your product list (a spreadsheet,
 > an inventory printout or your supplier receipts are all fine). We'll find the
 > demos and build the drive for you.

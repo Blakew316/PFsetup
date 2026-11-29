@@ -109,8 +109,8 @@ function enrich(p) {
     sku: p.sku || r?.s || "",
     brand: p.brand || r?.b || "",
     category: p.category || r?.c || "",
-    video: p.video || (r?.v ? `https://www.youtube.com/watch?v=${r.v}` : ""),
-    source: p.video ? "yours" : r?.v ? (r.q === "medium" ? "check" : "found") : "missing",
+    video: p.video || (r?.v ? `https://www.youtube.com/watch?v=${r.v}` : r?.w || ""),
+    source: p.video ? "yours" : (r?.v || r?.w) ? (r.q === "medium" ? "check" : "found") : "missing",
   };
 }
 

@@ -65,6 +65,7 @@
       <p class="result-state" id="result-eyebrow">Ready</p>
       <h2 id="result-title">Point the camera at a barcode</h2>
       <p class="result-meta" id="result-meta"></p>
+      <button class="btn block link-btn" id="link-btn" type="button" hidden>Link to a product</button>
     </section>
 
     <button class="btn block" id="type-code" type="button">Enter a code</button>
@@ -86,12 +87,23 @@
     </form>
   </dialog>
 
+  <dialog class="sheet tall" id="link-sheet">
+    <form method="dialog" id="link-form">
+      <h3>Link barcode</h3>
+      <p class="sheet-sub" id="link-code"></p>
+      <input id="link-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search products on the TV" aria-label="Search products">
+      <ul class="list pick" id="link-results"></ul>
+      <button class="btn" value="cancel" formnovalidate type="submit">Cancel</button>
+    </form>
+  </dialog>
+
   <dialog class="sheet" id="menu-sheet">
     <form method="dialog">
       <h3 id="menu-store">Store TV</h3>
       <p class="sheet-sub" id="menu-detail"></p>
       <div class="sheet-stack">
         <button class="btn" id="install-hint" type="button" hidden>Add to Home Screen</button>
+        <button class="btn" id="export-links" type="button" hidden>Export linked barcodes</button>
         <button class="btn danger" id="unpair" type="button">Unpair this phone</button>
         <button class="btn" value="close" type="submit">Done</button>
       </div>

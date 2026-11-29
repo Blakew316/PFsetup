@@ -91,3 +91,15 @@ class LivePhoneLinkTest {
         phone.close(1000, null); link.stop(); scope.cancel()
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class LinkStoreTest {
+    @Test
+    fun linkedBarcodesMatchInAnyFormAndPointAtAVideo() {
+        val store = com.processorfreedom.pffireworks.library.LinkStore(ApplicationProvider.getApplicationContext())
+        store.link("071234567890", "videos/BP2453__Light Brigade.mp4")
+        assertEquals("videos/BP2453__Light Brigade.mp4", store.videoFor("0071234567890")) // EAN-13 scan of the same box
+        assertNull(store.videoFor("999"))
+        assertEquals(1, store.count)
+    }
+}

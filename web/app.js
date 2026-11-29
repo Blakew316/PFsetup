@@ -10,6 +10,8 @@ const store = {
   set room(v) { try { v ? localStorage.setItem("pf.room", v) : localStorage.removeItem("pf.room"); } catch {} },
   get tv() { try { return JSON.parse(localStorage.getItem("pf.tv") || "{}"); } catch { return {}; } },
   set tv(v) { try { localStorage.setItem("pf.tv", JSON.stringify(v)); } catch {} },
+  get links() { try { return JSON.parse(localStorage.getItem("pf.links") || "[]"); } catch { return []; } },
+  set links(v) { try { localStorage.setItem("pf.links", JSON.stringify(v)); } catch {} },
   get history() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } },
   set history(v) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(v.slice(0, 12))); } catch {} },
 };
@@ -18,7 +20,9 @@ let relay = null;
 let scanner = null;
 let lastHelloAt = 0;
 const pending = new Map(); // scan id -> { code, timer }
-let outbox = null; // a scan made while (re)connecting; sent as soon as the channel is joined
+let outbox = null;
+let tvProducts = null;      // the paired TV's product list, fetched when linking a barcode
+let linkingCode = ""; // a scan made while (re)connecting; sent as soon as the channel is joined
 
 // ---------- boot ----------
 const DEMO = document.body.dataset.mode === "demo";
@@ -117,6 +121,11 @@ function onMessage({ event, payload }) {
     store.tv = { store: payload.store || "Store TV", demos: payload.demos || 0 };
     if ($("result").dataset.kind === "ready") $("result-meta").textContent = "";
     renderStatus();
+  } else if (event === "products") {
+    tvProducts ??= [];
+    if (payload.page === 0) tvProducts = [];
+    tvProducts.push(...(payload.items || []));
+    renderLinkResults();
   } else if (event === "result") {
     lastHelloAt = Date.now();
     const entry = pending.get(payload.id);
@@ -131,6 +140,7 @@ function onMessage({ event, payload }) {
       setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
     } else {
       setResult("missing", "No demo for this product", entry.code, "");
+      if (!DEMO) { linkingCode = entry.code; $("link-btn").hidden = false; }
       remember(entry.code, null, false);
       buzz([15, 60, 15]);
     }
@@ -205,6 +215,9 @@ function openMenu() {
     ? `Connected · ${Number(tv.demos || 0).toLocaleString()} demos`
     : "Not connected";
   $("install-hint").hidden = window.matchMedia("(display-mode: standalone)").matches;
+  const links = store.links.length;
+  $("export-links").hidden = links === 0;
+  $("export-links").textContent = `Export linked barcodes (${links})`;
   $("menu-sheet").showModal();
 }
 $("install-hint").addEventListener("click", () => {
@@ -227,6 +240,7 @@ function renderStatus() {
 
 function setResult(kind, eyebrow, title, meta) {
   const r = $("result");
+  $("link-btn").hidden = true;
   r.dataset.kind = kind;
   $("result-eyebrow").textContent = eyebrow;
   $("result-title").textContent = title;
@@ -356,3 +370,68 @@ function closeTv() {
   setResult("ready", "Ready", "Point the camera at a barcode", "");
   startCamera((code) => { if (!$("tv").hidden) return false; sendScan(code); return false; });
 }
+
+// ---------- linking an unknown barcode to a product ----------
+$("link-btn").addEventListener("click", () => {
+  $("link-code").textContent = `Barcode ${linkingCode}`;
+  $("link-search").value = "";
+  tvProducts = null;
+  relay?.send("list", {});
+  renderLinkResults();
+  $("link-sheet").showModal();
+});
+$("link-search").addEventListener("input", renderLinkResults);
+$("link-form").addEventListener("submit", (e) => { if (e.submitter?.value !== "cancel") e.preventDefault(); });
+
+function renderLinkResults() {
+  const ul = $("link-results");
+  if (!tvProducts) {
+    ul.replaceChildren(Object.assign(document.createElement("li"), { className: "empty", textContent: "Loading products from the TV…" }));
+    return;
+  }
+  const q = $("link-search").value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const hits = tvProducts.filter((p) => {
+    const hay = `${p.n} ${p.b || ""} ${p.c || ""}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  }).slice(0, 60);
+  if (!hits.length) {
+    ul.replaceChildren(Object.assign(document.createElement("li"), { className: "empty", textContent: q ? "No matching products on this drive" : "No products on this drive" }));
+    return;
+  }
+  ul.replaceChildren(...hits.map((p) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    const name = document.createElement("span"); name.className = "name"; name.textContent = p.n;
+    const sub = document.createElement("span"); sub.className = "sub2"; sub.textContent = [p.b, p.c].filter(Boolean).join(" · ");
+    b.append(name, sub);
+    b.addEventListener("click", () => linkTo(p));
+    li.append(b);
+    return li;
+  }));
+}
+
+function linkTo(product) {
+  const code = linkingCode;
+  const id = newId();
+  if (!relay?.send("link", { id, code, video: product.v })) return toast("Not connected to the TV");
+  $("link-sheet").close();
+  const links = store.links.filter((l) => l.code !== code);
+  links.unshift({ code, name: product.n, brand: product.b || "", category: product.c || "", at: new Date().toISOString() });
+  store.links = links;
+  setResult("waiting", "Linking…", product.n, "");
+  const timer = setTimeout(() => { pending.delete(id); setResult("missing", "TV not responding", code, ""); }, 5000);
+  pending.set(id, { code, timer });
+  toast("Linked. This barcode now plays this demo.");
+}
+
+$("export-links").addEventListener("click", () => {
+  const esc = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""));
+  const rows = [["upc", "name", "brand", "category", "linked_at"].join(",")]
+    .concat(store.links.map((l) => [l.code, l.name, l.brand, l.category, l.at].map(esc).join(",")));
+  const url = URL.createObjectURL(new Blob([rows.join("\r\n") + "\r\n"], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "pf-linked-barcodes.csv" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});

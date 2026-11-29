@@ -204,3 +204,11 @@ input::placeholder { color: var(--text-3); }
 .products .state.found { color: var(--ok); }
 .products .state.missing { color: var(--danger); }
 .field { display: grid; gap: 0; }
+
+/* ---------- Linking a barcode to a product ---------- */
+.link-btn { margin-top: 14px; }
+.sheet.tall form { max-height: 82dvh; grid-template-rows: auto auto auto 1fr auto; }
+.list.pick { overflow-y: auto; min-height: 120px; max-height: 46dvh; background: var(--surface-2); }
+.list.pick li > button { flex-direction: column; align-items: flex-start; gap: 2px; }
+.list.pick .sub2 { font-size: 13px; color: var(--text-2); }
+.list.pick .empty { padding: 14px 16px; color: var(--text-2); font-size: 15px; }
