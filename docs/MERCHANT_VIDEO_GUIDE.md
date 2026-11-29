@@ -32,6 +32,7 @@ about 15 minutes for the one-time setup.
 5. [Download many videos in one go (chaining)](#5-download-many-videos-in-one-go-chaining)
 6. [Build the command list from a spreadsheet](#6-build-the-command-list-from-a-spreadsheet)
 7. [Extras: trimming, several barcodes, re-running](#7-extras)
+   - [Put the videos on the USB stick](#7b-put-the-videos-on-the-usb-stick)
 8. [Before you plug the drive into the TV](#8-before-you-plug-the-drive-into-the-tv)
 9. [Troubleshooting](#9-troubleshooting)
 10. [Video rights](#10-video-rights)
@@ -333,6 +334,32 @@ Run your script again any time. Videos that are already on the drive are skipped
 Delete its `.mp4` file from the `videos` folder.
 
 ---
+
+## 7b. Put the videos on the USB stick
+
+**Using the script from the Upload page (easiest):** plug the USB stick in *before*
+running it. The script finds the stick, creates the `PFFireworks/videos` folder on it,
+and saves the videos straight there. If you ran it without the stick, the videos went
+to `PFFireworks/videos` on your Desktop: plug in the stick and run the same command
+again. It copies those videos onto the stick and doesn't download them twice.
+
+**Copying by hand:** drag the `PFFireworks` folder from your Desktop onto the USB stick
+(Finder on Mac, File Explorer on Windows). Or with one command:
+
+**Mac** (change `PFDRIVE` to the stick's name in Finder):
+
+```bash
+mkdir -p "/Volumes/PFDRIVE/PFFireworks/videos" && cp -n ~/Desktop/PFFireworks/videos/*.mp4 "/Volumes/PFDRIVE/PFFireworks/videos/"
+```
+
+**Windows** (PowerShell; change `E:` to the stick's drive letter):
+
+```powershell
+robocopy "$env:USERPROFILE\Desktop\PFFireworks\videos" "E:\PFFireworks\videos" *.mp4 /XC /XN /XO
+```
+
+Then **eject** the stick (Mac: the eject button next to it in Finder; Windows: *Safely
+Remove*), and plug it into the TV box.
 
 ## 8. Before you plug the drive into the TV
 
