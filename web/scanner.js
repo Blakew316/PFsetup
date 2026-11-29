@@ -1,9 +1,9 @@
 // Camera barcode scanning. Uses the browser's built-in BarcodeDetector when it exists
 // (Chrome on Android) and the bundled zxing-wasm ponyfill everywhere else (iPhone).
 
-// Retail symbologies only: fewer formats means faster scans and no stray reads from QR codes
-// or shipping labels.
-const FORMATS = ["upc_a", "ean_13", "upc_e", "ean_8", "code_128", "itf", "code_39"];
+// Retail symbologies, plus QR for the TV's pairing code. Fewer formats means faster scans
+// and no stray reads from shipping labels.
+const FORMATS = ["upc_a", "ean_13", "upc_e", "ean_8", "code_128", "itf", "code_39", "qr_code"];
 const RETAIL = new Set(["upc_a", "ean_13", "upc_e", "ean_8"]);
 
 /** GTIN check digit (UPC-A, EAN-8/13, ITF-14). */
@@ -20,7 +20,7 @@ function selfChecking(code, format) {
   if (format === "upc_e") return /^\d{8}$/.test(code);
   if (RETAIL.has(format)) return gtinValid(code);
   if (format === "itf") return code.length === 14 && gtinValid(code);
-  return format === "code_128";
+  return format === "code_128" || format === "qr_code"; // both carry their own error checking
 }
 
 export async function createDetector() {
