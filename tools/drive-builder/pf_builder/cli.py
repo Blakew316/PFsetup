@@ -397,6 +397,23 @@ def cmd_import_tnt(args) -> int:
     return 0
 
 
+def cmd_import_maker(args) -> int:
+    """Merge a manufacturer product table (TSV) into the database."""
+    from .productdb import ProductDB
+    from .sources import parse_product_table
+
+    db = ProductDB.load(args.db)
+    before = len(db.records)
+    records = []
+    for path in args.files:
+        records += parse_product_table(Path(path).read_text(encoding="utf-8"), args.brand, args.source)
+    for record in records:
+        db.merge_strict(record)
+    db.save()
+    print(f"{len(records)} {args.brand} products read; {len(db.records) - before} new, the rest merged.")
+    return 0
+
+
 def cmd_import_links(args) -> int:
     """Merge barcodes that staff linked on the phone (pf-linked-barcodes.csv) into the database."""
     import csv as _csv
@@ -495,6 +512,13 @@ def parser() -> argparse.ArgumentParser:
     it.add_argument("--delay", type=float, default=1.0, help="seconds between page requests (default 1)")
     it.add_argument("--db", help="product database file")
     it.set_defaults(func=cmd_import_tnt)
+
+    mk = sub.add_parser("import-maker", help="merge a manufacturer product table (TSV) into the database")
+    mk.add_argument("files", nargs="+")
+    mk.add_argument("--brand", required=True)
+    mk.add_argument("--source", default="maker-site")
+    mk.add_argument("--db", help="product database file")
+    mk.set_defaults(func=cmd_import_maker)
 
     lk = sub.add_parser("import-links", help="merge barcodes stores linked on the phone into the database")
     lk.add_argument("files", nargs="+", help="pf-linked-barcodes.csv files exported from the phone app")

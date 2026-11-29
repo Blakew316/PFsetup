@@ -196,3 +196,37 @@ def tnt_record(product: TntProduct) -> Record:
 
 def to_json(records: list[Record]) -> str:
     return json.dumps([r.__dict__ for r in records], indent=1)
+
+
+# ------------------------------------------------- manufacturer product tables
+
+def parse_product_table(text: str, brand: str, source: str) -> list[Record]:
+    """Rows of ``official_name, item_number, upc, type, shots, video_url`` read from a
+    manufacturer's product pages (tab-separated, header row first). Scientific-notation
+    item numbers (a spreadsheet error on the maker's own site) are dropped, not guessed."""
+    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("NOTES:")]
+    if not lines:
+        return []
+    header = [h.strip().lower() for h in lines[0].split("\t")]
+    out = []
+    for line in lines[1:]:
+        cells = dict(zip(header, [c.strip() for c in line.split("\t")]))
+        if cells.get("status", "FOUND").upper() != "FOUND":
+            continue
+        name = cells.get("official_name") or cells.get("input_name") or ""
+        if not name:
+            continue
+        sku = cells.get("item_number", "")
+        if re.search(r"[eE][+-]?\d", sku) or not re.search(r"\d", sku):
+            sku = ""
+        upc = re.sub(r"\D", "", cells.get("upc", ""))
+        video = cells.get("video_url", "")
+        record = Record(name=_title(name), brand=brand, sku=sku, upcs=[upc] if len(upc) >= 8 else [],
+                        category=cells.get("type", ""), video_url=video,
+                        video_title=name if video else "", confidence="verified" if video else "",
+                        sources=[source])
+        alias = cells.get("input_name", "")
+        if alias and alias.lower() != name.lower():
+            record.aliases.append(alias)
+        out.append(record)
+    return out

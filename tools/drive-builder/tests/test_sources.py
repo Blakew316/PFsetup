@@ -63,3 +63,15 @@ def test_tnt_sitemap_follows_nested_sitemaps():
         "https://www.tntfireworks.com/sitemap-products.xml": "<loc>https://www.tntfireworks.com/fireworks/cat/fountains/1-a</loc><loc>https://www.tntfireworks.com/fireworks/cat/cakes/2-b</loc>",
     }
     assert tnt_product_urls(pages.__getitem__) == ["https://www.tntfireworks.com/fireworks/cat/cakes/2-b", "https://www.tntfireworks.com/fireworks/cat/fountains/1-a"]
+
+
+def test_maker_table_keeps_good_skus_and_drops_mangled_ones():
+    from pf_builder.sources import parse_product_table
+    tsv = ("input_name\turl\tstatus\tofficial_name\titem_number\tupc\ttype\tshots\tduration\tvideo_url\n"
+           "Derranged\thttps://x/deranged/\tFOUND\tDeranged\t1004001\t\t500 Gram Cakes\t30\t40 Seconds\t\n"
+           "Executioner\thttps://x/executioner/\tFOUND\tExecutioner\t8.05253E+11\t\tShow Starters\t9\t23 Seconds\t\n"
+           "Light Brigade\thttps://x/light-brigade/\tNOT_FOUND\t\t\t\t\t\t\t\n"
+           "NOTES: done\n")
+    recs = parse_product_table(tsv, "World Class Fireworks", "worldclass")
+    assert [(r.name, r.sku, r.category) for r in recs] == [("Deranged", "1004001", "500 Gram Cakes"), ("Executioner", "", "Show Starters")]
+    assert recs[0].aliases == ["Derranged"] and recs[0].brand == "World Class Fireworks"
