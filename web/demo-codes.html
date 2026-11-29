@@ -9,404 +9,412 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="stylesheet" href="demo-codes.css">
+<script type="module" src="demo-codes.js"></script>
 </head>
 <body>
 <header>
-  <p class="eyebrow">PF Fireworks · Demo barcodes</p>
-  <h1>Print this page, then scan any code with <span>blakew316.github.io/PFsetup/demo</span></h1>
-  <p class="lede">Each barcode plays that product's real demo video. Any other barcode plays a sample.</p>
+  <p class="eyebrow">PF Fireworks</p>
+  <h1>Test barcodes</h1>
 </header>
+<section class="paste">
+  <textarea id="names" rows="3" spellcheck="false" placeholder="Paste the video file names from your drive (or leave empty to use your last Upload list)"></textarea>
+</section>
+<section id="drive" hidden>
+  <h2>Your drive <span id="drive-count"></span></h2>
+  <div class="grid" id="drive-grid"></div>
+</section>
+<h2 class="demo-title">Website demo</h2>
 <main class="grid">
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="35.650mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.300mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="18.000mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.150mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="26.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="17.300mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="18.000mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="21.150mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="25.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="26.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Bump Bear 16's</strong><span>Winda Fireworks · P5011</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="35.650mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.300mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="18.000mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="17.300mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="18.000mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Mercurial Bee</strong><span>Winda Fireworks · P5010</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.850mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.300mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.900mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="21.850mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="24.300mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="29.900mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Light Brigade</strong><span>Brothers Pyrotechnics · BP2453</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.350mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="26.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="22.200mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="25.350mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="26.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Security Breach</strong><span>Brothers Pyrotechnics · BP2778</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.850mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.200mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="21.850mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="24.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="29.200mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>High Falutin'</strong><span>Brothers Pyrotechnics · BP2457</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.150mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="26.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.200mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="21.150mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="22.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="24.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="26.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="29.200mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Saturday Night Special</strong><span>Brothers Pyrotechnics · BP2979</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="47.200mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.450mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.800mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.350mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="33.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="35.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="36.550mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="40.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="41.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="42.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.450mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.800mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="32.350mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="33.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="35.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="36.550mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="40.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="41.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="42.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Alien Jackpot</strong><span>Raccoon Fireworks · RA53678</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="43.350mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.450mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="26.050mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.150mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.900mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="31.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="33.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="36.550mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="37.950mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.450mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="24.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="26.050mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="28.150mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="29.900mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="31.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="33.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="36.550mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="37.950mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Archsentinels</strong><span>Raccoon Fireworks · RA530290</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="51.050mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.200mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.800mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.000mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="33.750mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="36.200mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="37.600mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="40.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="40.750mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="42.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="44.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="45.650mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="46.350mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="9.600mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="10.300mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="22.200mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="25.000mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="27.800mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="29.550mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="32.000mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="33.750mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="36.200mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="37.600mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="38.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="40.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="40.750mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="42.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="44.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="45.650mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="46.350mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Camo Blast</strong><span>Raccoon Fireworks · RA02401C</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="35.650mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.300mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.950mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.350mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="10.650mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="12.400mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.800mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="17.300mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="20.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="21.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.950mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="25.350mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="30.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Double Dragon</strong><span>Winda Fireworks · P8044</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.450mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="21.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.950mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.150mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.850mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.450mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="21.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="23.950mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="24.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="28.150mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="28.850mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Bamboo Bangers</strong><span>Brothers Pyrotechnics · BP3092</span></figcaption></figure>
 <figure><div class="code"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="39.500mm" height="16.000mm">
     
     <g id="barcode_group">
-        <rect width="100%" height="100%" style="fill:white"/>
-        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" style="fill:black;"/>
-        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="20.450mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="22.200mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="24.300mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="27.100mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="28.500mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="29.550mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
-        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" style="fill:black;"/>
-        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" style="fill:black;"/>
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="4.000mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="5.050mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="6.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="7.850mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="9.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="11.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="13.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="14.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="15.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="16.250mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="17.650mm" y="1.000mm" width="1.400mm" height="14.000mm" fill="black"/>
+        <rect x="19.400mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="20.450mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="22.200mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="23.250mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="24.300mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="25.700mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="27.100mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="28.500mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="29.550mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="30.950mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
+        <rect x="32.700mm" y="1.000mm" width="1.050mm" height="14.000mm" fill="black"/>
+        <rect x="34.100mm" y="1.000mm" width="0.350mm" height="14.000mm" fill="black"/>
+        <rect x="34.800mm" y="1.000mm" width="0.700mm" height="14.000mm" fill="black"/>
     </g>
 </svg>
 </div><figcaption><strong>Blackjack</strong><span>Brothers Pyrotechnics · BP3104</span></figcaption></figure>

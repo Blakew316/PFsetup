@@ -17,3 +17,13 @@ figcaption strong { font-weight: 600; font-size: 15px; }
 figcaption span { color: var(--muted); font-size: 12.5px; }
 footer { margin-top: 28px; color: var(--muted); font-size: 12px; }
 @media print { body { background: #fff; padding: 0; } .lede { margin-bottom: 16px; } figure { border-color: #ccc; } }
+
+/* Test barcodes for a drive */
+.paste { max-width: 900px; margin: 20px auto 8px; }
+.paste textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid #d2d2d7; font: 14px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+#drive, .demo-title { max-width: 900px; margin: 0 auto; }
+#drive h2, .demo-title { font: 600 20px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; margin: 24px auto 12px; }
+#drive-count { color: #86868b; font-weight: 400; }
+#drive .grid { padding: 0; }
+#drive .code svg { width: 100%; height: auto; }
+@media print { .paste { display: none; } }
