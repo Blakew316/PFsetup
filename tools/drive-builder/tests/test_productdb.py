@@ -39,3 +39,10 @@ def test_learn_code_and_round_trip(tmp_path):
     again = ProductDB.load(path)
     assert again.by_code("012345678905").name == "Zeus"
     assert [r.name for r in again.suggest("zeu")] == ["Zeus"]
+
+
+def test_fuzzy_name_never_crosses_sizes_or_counts(tmp_path):
+    db = ProductDB([Record(name="BMR RC 10 Ball Bang"), Record(name="Saturn Missiles 100 Shot")], tmp_path / "db.csv")
+    assert db.by_name("BMR RC 5 Ball Bang") is None
+    assert db.by_name("Saturn Missles 25 Shot") is None
+    assert db.by_name("Saturn Missles 100 shot").name == "Saturn Missiles 100 Shot"

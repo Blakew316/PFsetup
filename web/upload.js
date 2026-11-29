@@ -1,7 +1,10 @@
 // Upload page: read a merchant's inventory, match it against the PF product database,
 // let them fill gaps, and hand back download scripts + a product list. Nothing leaves the device.
 import { readXlsx } from "./xlsx.js";
+import { buildXlsx } from "./xlsx-write.js";
 import { findProduct, matchKey, nameKey } from "./match.js";
+import { CONFIG } from "./config.js";
+import { createDetector } from "./scanner.js";
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "pf.upload";
@@ -95,7 +98,7 @@ function interpret(table) {
     if (!first || /total/i.test(r.join(" "))) continue;
     if (rest.some((c) => SECTION_WORDS.includes(c))) { category = first.replace(/^0+\s*/, ""); continue; }
     if (/^[\d$.,\s]+$/.test(first)) continue;
-    out.push({ name: first, codes: [], sku: "", video: "", brand: "", category });
+    out.push({ name: first, codes: [], sku: "", video: "", brand: "", category, quantity: r[3] && /^\d+$/.test(r[3]) ? Number(r[3]) : "" });
   }
   return out;
 }
@@ -105,6 +108,8 @@ function enrich(p) {
   const r = found?.record;
   return {
     name: p.name,
+    quantity: p.quantity ?? "",
+    check: Boolean(p.check),
     upc: p.codes.find((c) => /^\d{8,14}$/.test(c.replace(/\D/g, ""))) || p.codes[0] || (r?.u?.[0] ?? ""),
     sku: p.sku || r?.s || "",
     brand: p.brand || r?.b || "",
@@ -124,7 +129,10 @@ function render() {
     stat(withVideo, "with a video"),
     stat(withCode, "with a code"),
   );
-  const shown = rows.filter((r) => filter === "all" || (filter === "missing" ? !r.video : !(r.upc || r.sku)));
+  const shown = rows.filter((r) => filter === "all"
+    || (filter === "missing" && !r.video)
+    || (filter === "nocode" && !(r.upc || r.sku))
+    || (filter === "check" && (r.check || r.source === "check")));
   $("products").replaceChildren(...shown.map((r) => {
     const li = document.createElement("li");
     const b = document.createElement("button");
@@ -135,8 +143,8 @@ function render() {
     sub.textContent = [r.upc, r.sku, r.brand].filter(Boolean).join(" · ") || "No code yet";
     main.append(name, sub);
     const state = document.createElement("span");
-    const label = { yours: "Your link", found: "Video found", check: "Check video", missing: "No video" }[r.source];
-    state.className = "state " + (r.video ? (r.source === "check" ? "" : "found") : "missing");
+    const label = r.check ? "Check row" : { yours: "Your link", found: "Video found", check: "Check video", missing: "No video" }[r.source];
+    state.className = "state " + (r.check || r.source === "check" ? "check" : r.video ? "found" : "missing");
     state.textContent = label;
     b.append(main, state);
     b.addEventListener("click", () => openEdit(r));
@@ -163,6 +171,7 @@ document.querySelectorAll(".segmented button").forEach((btn) => btn.addEventList
 function openEdit(r) {
   editing = r;
   $("edit-name").textContent = r.name;
+  $("edit-title").value = r.name;
   $("edit-detail").textContent = [r.brand, r.category].filter(Boolean).join(" · ");
   $("edit-upc").value = r.upc;
   $("edit-sku").value = r.sku;
@@ -176,7 +185,7 @@ $("edit-sheet").addEventListener("close", () => {
   const video = $("edit-video").value.trim();
   if (video && !/^https?:\/\//i.test(video)) return toast("The video link must start with https://");
   const changedVideo = video !== editing.video;
-  Object.assign(editing, { upc: $("edit-upc").value.trim(), sku: $("edit-sku").value.trim(), video });
+  Object.assign(editing, { name: $("edit-title").value.trim() || editing.name, upc: $("edit-upc").value.trim(), sku: $("edit-sku").value.trim(), video, check: false });
   if (changedVideo) editing.source = video ? "yours" : "missing";
   save();
   render();
@@ -264,3 +273,121 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 3600);
 }
+
+// ---------- photos ----------
+const CODE_KEY = "pf.accessCode";
+try { $("access-code").value = localStorage.getItem(CODE_KEY) || ""; } catch {}
+$("access-code").addEventListener("change", () => { try { localStorage.setItem(CODE_KEY, $("access-code").value.trim()); } catch {} });
+
+$("photos-paper").addEventListener("change", (e) => readPhotos([...e.target.files], "paperwork").finally(() => { e.target.value = ""; }));
+$("photos-boxes").addEventListener("change", (e) => readPhotos([...e.target.files], "boxes").finally(() => { e.target.value = ""; }));
+
+const BATCH = 4;
+
+async function readPhotos(files, kind) {
+  if (!files.length) return;
+  const code = $("access-code").value.trim();
+  if (!code) { $("access-code").focus(); return toast("Enter your PF access code first"); }
+  try { localStorage.setItem(CODE_KEY, code); } catch {}
+  await dbReady;
+  const status = $("photo-status");
+  const detector = kind === "boxes" ? await createDetector().catch(() => null) : null;
+  let added = 0, updated = 0;
+  const problems = [];
+
+  for (let start = 0; start < files.length; start += BATCH) {
+    const batch = files.slice(start, start + BATCH);
+    status.textContent = `Reading photos ${start + 1}–${start + batch.length} of ${files.length}…`;
+    const prepared = await Promise.all(batch.map(prepareImage));
+    // Barcodes are decoded on this device, from the full-size photo: exact digits, no guessing.
+    const decoded = detector ? await Promise.all(prepared.map((p) => decodeBarcodes(detector, p.bitmap))) : [];
+    let result;
+    try {
+      const res = await fetch(CONFIG.readUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pf-access-code": code },
+        body: JSON.stringify({ kind, images: prepared.map((p) => ({ media_type: "image/jpeg", data: p.base64 })) }),
+      });
+      result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || `Error ${res.status}`);
+    } catch (err) {
+      status.textContent = "";
+      return toast(err.message === "Failed to fetch" ? "Couldn't reach the photo service. Check the connection." : err.message);
+    }
+    for (const item of result.items || []) {
+      const photo = batch.length > 1 ? (item.photo || 1) - 1 : 0;
+      const scanned = kind === "boxes" ? decoded[photo]?.[0] : "";
+      const outcome = mergeItem(item, scanned || "", kind);
+      outcome === "added" ? added++ : outcome === "updated" ? updated++ : null;
+    }
+    problems.push(...(result.unreadable || []).map((u) => u.replace(/photo (\d+)/i, (m, n) => `photo ${start + Number(n)}`)));
+    save();
+    render();
+  }
+  status.textContent = [
+    `${added} added, ${updated} updated from ${files.length} photo${files.length === 1 ? "" : "s"}.`,
+    problems.length ? `Couldn't read: ${problems.join("; ")}` : "",
+  ].filter(Boolean).join(" ");
+}
+
+function mergeItem(item, scannedCode, kind) {
+  let upc = scannedCode || (item.upc ? item.upc.replace(/\D/g, "") : "");
+  if (/^0\d{12}$/.test(upc)) upc = upc.slice(1); // EAN-13 form of a US UPC-A → the 12 digits on the box
+  const name = (item.name || "").trim();
+  if (!name && !upc) return null;
+  // Same product already in the list? Match by code first, then by name.
+  const index = rows.map((r) => ({ ...r, keys: [r.upc, r.sku].map(matchKey).filter(Boolean), names: [nameKey(r.name)] }));
+  const hit = findProduct(index, { codes: [upc, item.item_number].filter(Boolean), name });
+  if (hit) {
+    const row = rows[index.indexOf(hit.record)];
+    if (upc && !row.upc) row.upc = upc;
+    if (item.item_number && !row.sku) row.sku = item.item_number;
+    if (item.brand && !row.brand) row.brand = item.brand;
+    if (item.quantity != null && row.quantity === "") row.quantity = item.quantity;
+    return "updated";
+  }
+  const row = enrich({
+    name: name || upc, codes: upc ? [upc] : [], sku: item.item_number || "", video: "",
+    brand: item.brand || "", category: (item.category || "").replace(/^0+\s*/, ""), quantity: item.quantity ?? "",
+    check: Boolean(item.uncertain) || (kind === "boxes" && !scannedCode && !item.upc),
+  });
+  rows.push(row);
+  return "added";
+}
+
+/** Downscale to ≤1600px JPEG for the AI (cheaper, faster); keep the bitmap for barcode reading. */
+async function prepareImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+  const base64 = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.readAsDataURL(blob);
+  });
+  return { bitmap, base64 };
+}
+
+async function decodeBarcodes(detector, bitmap) {
+  try {
+    const found = await detector.detect(bitmap);
+    return found.map((b) => b.rawValue).filter((v) => /^\d{8,14}$/.test(v));
+  } catch { return []; }
+}
+
+// ---------- Excel download ----------
+$("dl-xlsx").addEventListener("click", () => {
+  if (!rows.length) return toast("Add products first");
+  const headers = ["Barcode (UPC)", "Item number", "Product", "Brand", "Category", "Quantity", "Demo video", "Needs check"];
+  const data = rows.map((r) => [r.upc, r.sku, r.name, r.brand, r.category, r.quantity, r.video,
+    [r.check ? "row" : "", !r.video ? "video" : "", !(r.upc || r.sku) ? "barcode" : ""].filter(Boolean).join(", ")]);
+  const blob = buildXlsx(headers, data, { widths: [17, 13, 34, 24, 22, 9, 44, 18] });
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: "pf-inventory.xlsx" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});

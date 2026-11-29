@@ -212,3 +212,8 @@ input::placeholder { color: var(--text-3); }
 .list.pick li > button { flex-direction: column; align-items: flex-start; gap: 2px; }
 .list.pick .sub2 { font-size: 13px; color: var(--text-2); }
 .list.pick .empty { padding: 14px 16px; color: var(--text-2); font-size: 15px; }
+
+.group.first { margin-top: 8px; }
+.code-field { margin-top: 14px; }
+.segmented { grid-template-columns: repeat(4, 1fr); }
+.products .state.check { color: var(--accent); }

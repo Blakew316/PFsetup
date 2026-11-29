@@ -47,9 +47,14 @@ export function findProduct(db, { codes = [], name = "" }) {
   const exact = db.find((r) => r.names.includes(want));
   if (exact) return { record: exact, how: "name" };
   const singular = want.replace(/s\b/g, "");
+  // Sizes and counts tell variants apart ("5 Ball" vs "10 Ball", "25 Shot" vs "100 Shot"):
+  // a close spelling is only accepted when the numbers are the same.
+  const digits = (n) => (n.match(/\d+/g) || []).join(" ");
+  const wantDigits = digits(want);
   let best = null, score = 0.86;
   for (const r of db) {
     for (const n of r.names) {
+      if (digits(n) !== wantDigits) continue;
       const sc = n.replace(/s\b/g, "") === singular ? 0.99 : similarity(want, n);
       if (sc > score) { score = sc; best = r; }
     }

@@ -118,8 +118,11 @@ class ProductDB:
             if wanted in {name_key(n) for n in record.names()}:
                 return record
         best, best_score = None, cutoff
+        numbers = re.findall(r"\d+", wanted)
         for record in candidates:
             for known in record.names():
+                if re.findall(r"\d+", name_key(known)) != numbers:
+                    continue  # "5 Ball" and "10 Ball" are different products, however similar the spelling
                 score = difflib.SequenceMatcher(None, wanted, name_key(known)).ratio()
                 if score > best_score:
                     best, best_score = record, score

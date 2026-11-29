@@ -3,7 +3,7 @@
 
 const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code", "data_matrix"];
 
-async function createDetector() {
+export async function createDetector() {
   if ("BarcodeDetector" in window) {
     try {
       const supported = await window.BarcodeDetector.getSupportedFormats();
