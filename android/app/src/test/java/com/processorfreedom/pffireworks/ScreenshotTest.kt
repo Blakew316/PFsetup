@@ -53,6 +53,10 @@ class ScreenshotTest {
 
     @Test fun setup() = shoot("5-setup", UiState(stage = Stage.Setup()))
 
+    @Test fun loading() = shoot("0-loading", UiState(stage = Stage.Loading))
+
+    @Test fun setupEmptyDrive() = shoot("5b-setup-empty-drive", UiState(stage = Stage.Setup(emptyDriveAt = "USB drive")))
+
     private val pairing = Pairing(available = true, url = "https://blakew316.github.io/PFsetup/#pair=0123456789abcdef0123456789abcdef&store=Elite", online = true)
 
     @Test fun idleUnpaired() = shoot("7-idle-unpaired", UiState(stage = Stage.Idle, store = store, pairing = pairing).withCount(168))

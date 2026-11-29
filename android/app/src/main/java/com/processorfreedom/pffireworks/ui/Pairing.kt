@@ -59,20 +59,10 @@ fun QrCode(content: String, size: Dp, modifier: Modifier = Modifier) {
         modifier = modifier.size(size).clip(RoundedCornerShape(10.dp)))
 }
 
-/** Shown in the idle screen's corner until a merchant's phone has paired once. */
+/** The staff pairing code alone, in the idle screen's corner until a phone has paired once. */
 @Composable
 fun PairingCard(pairing: Pairing, modifier: Modifier = Modifier) {
-    Glass(modifier) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            QrCode(pairing.url, 84.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.widthIn(max = 210.dp)) {
-                Text("STAFF", style = Type.Eyebrow.copy(color = PF.Accent))
-                Spacer(Modifier.height(4.dp))
-                Text("Scan with your phone to use it as a wireless scanner", style = Type.Meta.copy(color = PF.Ink))
-            }
-        }
-    }
+    QrCode(pairing.url, 96.dp, modifier)
 }
 
 /** Full pairing screen, opened from Settings → Pair a phone. */

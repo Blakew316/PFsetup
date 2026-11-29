@@ -27,8 +27,8 @@ Developer options can be turned off afterwards.
 
 ## First run
 
-1. Plug the drive into the box. The idle screen appears with the number of demos.
-2. A small **STAFF** pairing code shows in the corner until a phone has paired.
+1. Plug the drive into the box. The idle screen appears (Settings shows how many demos it found).
+2. A small pairing QR code shows in the bottom-right corner until a phone has paired.
    Scan it with the store phone's camera and open the link. That phone is now a wireless scanner.
 3. Scan a product. Its demo plays; the TV returns to the idle screen when it ends.
 

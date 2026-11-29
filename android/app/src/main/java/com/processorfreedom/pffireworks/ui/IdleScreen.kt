@@ -24,7 +24,7 @@ import com.processorfreedom.pffireworks.ui.theme.PF
 import com.processorfreedom.pffireworks.ui.theme.Space
 import com.processorfreedom.pffireworks.ui.theme.Type
 
-/** The attract screen: a quiet fireworks sky and one clear instruction. */
+/** The attract screen: a quiet fireworks sky, one line, the store's name. */
 @Composable
 fun IdleScreen(state: UiState, animate: Boolean = true) {
     Box(Modifier.fillMaxSize()) {
@@ -44,8 +44,6 @@ fun IdleScreen(state: UiState, animate: Boolean = true) {
             Spacer(Modifier.weight(1f))
 
             Column(Modifier.widthIn(max = 600.dp)) {
-                Text("TRY BEFORE YOU BUY", style = Type.Eyebrow.copy(color = PF.Accent))
-                Spacer(Modifier.height(16.dp))
                 Text(
                     buildAnnotatedString {
                         append("Scan any firework\n")
@@ -53,33 +51,15 @@ fun IdleScreen(state: UiState, animate: Boolean = true) {
                     },
                     style = Type.Hero,
                 )
-                Spacer(Modifier.height(30.dp))
-                Glass {
-                    Row(Modifier.padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ScanGlyph(width = 36.dp, height = 22.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Text("Hold the barcode under the scanner", style = Type.Meta.copy(color = PF.Ink))
-                    }
-                }
             }
 
             Spacer(Modifier.weight(0.7f))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text(state.store.name, style = Type.Heading)
-                    Spacer(Modifier.height(4.dp))
-                    Text(state.store.tagline, style = Type.Meta)
-                }
+                Text(state.store.name, style = Type.Heading)
+                // Staff pairing code, on its own, until a phone has paired once.
                 if (state.pairing.available && !state.pairing.paired && state.pairing.url.isNotEmpty()) {
                     PairingCard(state.pairing)
-                } else if (state.productCount > 0) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("%,d".format(state.productCount), style = Type.Numeral)
-                        Spacer(Modifier.width(10.dp))
-                        Text(if (state.productCount == 1) "DEMO READY" else "DEMOS READY",
-                            style = Type.Eyebrow, modifier = Modifier.padding(bottom = 5.dp))
-                    }
                 }
             }
         }

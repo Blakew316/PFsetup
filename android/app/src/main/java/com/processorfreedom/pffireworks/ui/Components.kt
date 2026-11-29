@@ -119,26 +119,6 @@ fun PFButton(
     }
 }
 
-/** Minimal barcode glyph with a slow scanning line: tells customers what to do without words. */
-@Composable
-fun ScanGlyph(modifier: Modifier = Modifier, width: Dp = 64.dp, height: Dp = 40.dp) {
-    val sweep by rememberInfiniteTransition(label = "scan").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "sweep",
-    )
-    Canvas(modifier.size(width, height)) {
-        val bars = listOf(2f, 1f, 3f, 1f, 1f, 2f, 1f, 3f, 2f, 1f, 1f, 2f, 3f, 1f, 2f)
-        val unit = size.width / (bars.sum() + bars.size)
-        var x = 0f
-        bars.forEachIndexed { i, w ->
-            if (i % 2 == 0) drawRect(PF.Ink.copy(alpha = 0.75f), topLeft = Offset(x, 0f),
-                size = androidx.compose.ui.geometry.Size(w * unit, size.height))
-            x += (w + 1) * unit
-        }
-        val y = size.height * sweep
-        drawLine(PF.Accent, Offset(-4f, y), Offset(size.width + 4f, y), strokeWidth = 2.5f, cap = StrokeCap.Round)
-    }
-}
-
 /** Thin progress line for video playback. */
 @Composable
 fun HairlineProgress(progress: Float, modifier: Modifier = Modifier) {
