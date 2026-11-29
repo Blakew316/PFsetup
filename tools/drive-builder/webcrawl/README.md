@@ -25,3 +25,7 @@ PF_PRICELISTS=~/pricelists python3 build_master.py   # -> $PF_CRAWL_DIR/PF-Firew
 
 `youtube_match.py` reads channel listings saved by
 `yt-dlp --flat-playlist -J https://www.youtube.com/@<handle>/videos > $PF_CRAWL_DIR/ch/<handle>.json`.
+
+`sites/<domain>.py` are readers for sites the generic crawler can't read (catalogue-only maker
+sites, script-built shops, NetSuite/BigCommerce quirks). Each writes `$PF_CRAWL_DIR/out/<domain>.jsonl`
+and keeps the same rules: PoliteFetcher, robots.txt honoured, stop on any refusal.

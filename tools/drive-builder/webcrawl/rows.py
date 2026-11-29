@@ -48,7 +48,7 @@ ALIASES = {"phantomfireworks": "Phantom Fireworks", "phantom": "Phantom Firework
            "happy family": "Happy Family Fireworks", "pyro demon": "Pyro Demon Fireworks", "miracle": "Miracle Fireworks",
            "space ranger": "Space Ranger Fireworks", "boomer": "Boomer Fireworks", "red apple®": "Red Apple Fireworks",
            "red apple": "Red Apple Fireworks", "red apple® fireworks": "Red Apple Fireworks", "shogun": "Shogun Fireworks",
-           "megabanger": "Megabanger", "bothers pyrotechnics": "Brothers Pyrotechnics", "bothers": "Brothers Pyrotechnics", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
+           "megabanger": "Megabanger", "bothers pyrotechnics": "Brothers Pyrotechnics", "wholesale phantom": "Phantom Fireworks", "bothers": "Brothers Pyrotechnics", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
 
 def brand(raw: str) -> str:
     """One spelling per maker: "phantomfireworks", "PHANTOM" and "Phantom Fireworks" are the same brand."""
@@ -67,6 +67,7 @@ def product_name(raw: str) -> str:
     """Drop what stores tack on: "Pyro Tsunami | 25 Shot Aerial Repeater", "Kapow by Brothers"."""
     n = re.split(r"\s+\|\s+", raw or "")[0]
     n = re.sub(r"(?i)^wholesale firework(s)?( cases?)?\s*[-–:]\s*", "", n)
+    n = re.sub(r"^\(\s*[A-Z]{1,4}-?\d{2,6}[A-Z]?\s*\)\s*", "", n)  # "(G-181) Aerial Arsenal"
     n = re.sub(r"(?i)\s+(case|cs)(\s+\d+\s*/\s*\d+)?\s*$", "", n)
     n = re.sub(r"(?i)\s+by\s+(brothers|black cat|winda|raccoon|heavyweight|dominator|world class|legend|fox|cutting edge|[a-z]+ fireworks?)\b.*$", "", n)
     return n.strip()

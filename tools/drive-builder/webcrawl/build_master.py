@@ -50,6 +50,15 @@ def main():
         r["brand"] = staged.store_brand(r["store"], r.get("brand") or "")
         r["name"] = staged.product_name(r["name"])
     supplier = json.load(open(HERE / "supplier_prices.json"))
+    # medium-confidence YouTube search finds: shown for a person to check, never given to the TV
+    maybe = {}
+    found = os.environ.get("PF_YT_FOUND", str(HERE.parent / "ytsearch" / "found.jsonl"))
+    if os.path.exists(found):
+        for line in open(found):
+            f = json.loads(line)
+            if f.get("confidence") in ("medium", "high"):
+                for c in [f["sku"], *f["upcs"].split("|")]:
+                    if c: maybe.setdefault(c.upper(), f["url"])
     # price-list detail (shots, duration, description) by source label and item number
     detail = {}
     for f in sorted(glob.glob(UP + "*.xls*")):
@@ -94,6 +103,22 @@ def main():
         if idx is None: idx = len(clusters); clusters.append([])
         clusters[idx].append(r)
         for k in keys: ckey.setdefault(k, idx)
+    # An unbranded store listing joins the branded one with the same name when only one
+    # brand uses that name ("Neon Fish" next to Pitbull's "Neon Fish 25-Shot").
+    named = collections.defaultdict(set)
+    for i, c in enumerate(clusters):
+        for r in c:
+            b = brand_key(r.get("brand"))
+            if b: named[core(r["name"])].add((b, i))
+    merged = set()
+    for i, c in enumerate(clusters):
+        if any(brand_key(r.get("brand")) for r in c): continue
+        owners = named.get(core(c[0]["name"]), set())
+        if len({b for b, _ in owners}) == 1 and len(core(c[0]["name"])) >= 4:
+            target = min(j for _, j in owners)
+            if target != i:
+                clusters[target].extend(c); merged.add(i)
+    clusters = [c for i, c in enumerate(clusters) if i not in merged]
     # ---- one output row per product
     out = []
     def assemble(base, web):
@@ -144,6 +169,7 @@ def main():
             "Case price online (low)": min(p for _, p in case) if case else "",
             "Supplier price (your price lists)": sup,
             "Demo video": videos[0] if videos else "", "More videos": " ".join(videos[1:4]),
+            "Possible video (check)": "" if videos else next((maybe[c.upper()] for c in skus + codes if c.upper() in maybe), ""),
             "Stores selling it": len({w["store"] for w in web}),
             "Prices by store": "; ".join(f"{s}: {p:.2f}" for s, p in sorted(set(shelf + case))),
             "Product page": next((w["url"] for w in web), ""), "Image": next((w["image"] for w in web if w.get("image")), ""),
@@ -165,7 +191,7 @@ def write(out, path, stats):
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1C1C1E"); c.alignment = Alignment(wrap_text=True, vertical="top")
     widths = {"Brand": 20, "Product": 34, "Item number": 14, "Barcodes": 30, "Store SKUs": 18, "Category": 18, "Description": 60, "Prices by store": 50,
-              "Demo video": 44, "More videos": 40, "Product page": 40, "Image": 30, "Sources": 40, "Supplier price (your price lists)": 34}
+              "Demo video": 44, "More videos": 40, "Possible video (check)": 40, "Product page": 40, "Image": 30, "Sources": 40, "Supplier price (your price lists)": 34}
     for i, h in enumerate(heads, 1):
         ws.column_dimensions[get_column_letter(i)].width = widths.get(h, 12)
         for cell in ws.iter_cols(min_col=i, max_col=i, min_row=2):
