@@ -99,6 +99,12 @@ sub onPhoneMessage()
             end if
         end if
         handleScan(payload.code.toStr(), payload.id)
+    else if msg.event = "play" and payload.video <> invalid
+        ' the phone read a box's name (no barcode) and picked the product: play its video
+        p = invalid
+        rel = LCase(payload.video.toStr())
+        if m.byVideo.DoesExist(rel) then p = m.byVideo[rel]
+        respond(p, payload.video.toStr(), payload.id)
     else if msg.event = "list"
         sendProducts()
     end if
@@ -107,7 +113,10 @@ end sub
 sub handleScan(code as String, replyTo as Dynamic)
     code = code.trim()
     if code = "" or Len(code) > 64 then return
-    p = findProduct(code)
+    respond(findProduct(code), code, replyTo)
+end sub
+
+sub respond(p as Dynamic, code as String, replyTo as Dynamic)
     if replyTo <> invalid
         result = { id: replyTo.toStr(), code: code, found: p <> invalid }
         if m.library = invalid then result.reason = "no-drive"

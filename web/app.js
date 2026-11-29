@@ -169,7 +169,7 @@ function onMessage({ event, payload }) {
     pending.delete(payload.id);
     if (payload.found) {
       setResult("playing", "Playing on TV", payload.name, [payload.brand, payload.category].filter(Boolean).join(" · ") || entry.code);
-      remember(entry.code, payload.name, true);
+      remember(entry.code, payload.name, true, entry.video || "");
     } else if (payload.reason === "no-drive") {
       setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
     } else {
@@ -308,9 +308,9 @@ function setResult(kind, eyebrow, title, meta) {
   $("result-meta").textContent = meta;
 }
 
-function remember(code, name, found) {
+function remember(code, name, found, video = "") {
   const list = store.history.filter((h) => h.code !== code);
-  list.unshift({ code, name, found, at: Date.now() });
+  list.unshift({ code, name, found, video, at: Date.now() });
   store.history = list;
   renderHistory();
 }
@@ -330,7 +330,7 @@ function renderHistory() {
     when.className = "when";
     when.textContent = h.found ? "Play" : "No demo";
     b.append(name, when);
-    b.addEventListener("click", () => sendScan(h.code));
+    b.addEventListener("click", () => (h.video ? playVideo({ v: h.video, n: h.name }) : sendScan(h.code)));
     li.append(b);
     return li;
   }));
@@ -438,14 +438,17 @@ function closeTv() {
 }
 
 // ---------- linking an unknown barcode to a product ----------
-$("link-btn").addEventListener("click", () => {
-  $("link-code").textContent = `Barcode ${linkingCode}`;
-  $("link-search").value = "";
+$("link-btn").addEventListener("click", () => openPicker(""));
+
+function openPicker(search) {
+  $("link-sheet").querySelector("h3").textContent = linkingCode ? "Link barcode" : "Pick the product";
+  $("link-code").textContent = linkingCode ? `Barcode ${linkingCode}` : (search ? `Read from the box: “${search}”` : "");
+  $("link-search").value = search;
   tvProducts = null;
   relay?.send("list", {});
   renderLinkResults();
   $("link-sheet").showModal();
-});
+}
 $("link-search").addEventListener("input", renderLinkResults);
 $("link-form").addEventListener("submit", (e) => { if (e.submitter?.value !== "cancel") e.preventDefault(); });
 
@@ -480,6 +483,10 @@ function renderLinkResults() {
 
 function linkTo(product, { auto = false } = {}) {
   const code = linkingCode;
+  if (!code) { // picked after reading a box with no barcode: just play it
+    if ($("link-sheet").open) $("link-sheet").close();
+    return playVideo(product);
+  }
   const id = newId();
   if (!relay?.send("link", { id, code, video: product.v })) return toast("Not connected to the TV");
   if ($("link-sheet").open) $("link-sheet").close();
@@ -501,6 +508,58 @@ $("export-links").addEventListener("click", () => {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 });
+
+// ---------- no barcode: read the box's name from the camera and play it ----------
+$("read-box").addEventListener("click", readBox);
+
+async function readBox() {
+  if (DEMO) return toast("Reading boxes needs the store TV.");
+  const accessCode = (localStorage.getItem(CODE_KEY) || "").trim();
+  if (!accessCode) {
+    setResult("missing", "Access code needed", "Reading box names", "Add your access code in Settings, then try again.");
+    return openMenu();
+  }
+  const frame = grabFrame();
+  if (!frame) return toast("Point the camera at the box first.");
+  showHold(1500);
+  scanner?.pause(4000);
+  linkingCode = "";
+  setResult("waiting", "Reading the box…", "Hold it steady", "");
+  try {
+    const [res, products] = await Promise.all([
+      fetch(CONFIG.readUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pf-access-code": accessCode },
+        body: JSON.stringify({ kind: "boxes", images: [{ media_type: "image/jpeg", data: frame }] }),
+      }).then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => ({})) })),
+      requestProducts(),
+    ]);
+    if (!res.ok) throw new Error(res.body.error || "Couldn't read the box");
+    const read = (res.body.items || [])[0];
+    if (!read || !read.name) {
+      return setResult("missing", "Couldn't read the box", "Try again", "Fill the frame with the front of the box, name and all.");
+    }
+    const index = products.map((p) => ({ keys: [], names: [nameKey(p.n)], p }));
+    const hit = findProduct(index, { name: read.name });
+    if (hit) return playVideo(hit.record.p);
+    setResult("missing", `Read “${read.name}”`, "Pick it below", "It isn't matched on the drive yet.");
+    openPicker(read.name);
+  } catch (err) {
+    setResult("missing", "Couldn't read the box", err.message, "");
+  }
+}
+
+/** Play one of the TV's products directly (no barcode). Needs the TV app from 2026-11-29 or later. */
+function playVideo(product) {
+  const id = newId();
+  if (!relay?.send("play", { id, video: product.v })) return toast("Not connected to the TV");
+  setResult("waiting", "Starting the demo", product.n, "");
+  const timer = setTimeout(() => {
+    pending.delete(id);
+    setResult("missing", "TV not responding", product.n, "Make sure the TV is on. If it keeps happening, update the TV app.");
+  }, 5000);
+  pending.set(id, { code: product.n, video: product.v, timer, autoTried: true });
+}
 
 // ---------- unknown barcode: identify the box automatically ----------
 // The barcode is read exactly; the product name is read off the same camera frame,

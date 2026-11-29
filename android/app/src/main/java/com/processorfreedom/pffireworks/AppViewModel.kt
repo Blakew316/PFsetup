@@ -55,6 +55,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         scope = viewModelScope,
         onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
         onLink = { id, code, video -> onLink(id, code, video) },
+        onPlay = { id, video -> onPlayVideo(id, video) },
         onListRequest = { sendProductList() },
         hello = {
             buildJsonObject {
@@ -139,11 +140,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onScan(event: ScanEvent, replyTo: String? = null) {
+    /** A product picked on the phone by reading its box (no barcode): same reply and playback as a scan. */
+    private fun onPlayVideo(replyTo: String, video: String) {
+        val product = _state.value.library?.index?.byVideo(video)
+        respond(product, ScanEvent(video, Origin.Phone), replyTo)
+    }
+
+    fun onScan(event: ScanEvent, replyTo: String? = null) = respond(findProduct(event.code), event, replyTo)
+
+    private fun respond(product: com.processorfreedom.pffireworks.library.Product?, event: ScanEvent, replyTo: String?) {
         val current = _state.value
         val library = current.library
         _state.update { it.copy(lastScanAtMs = event.atMs) }
-        val product = findProduct(event.code)
         if (replyTo != null) {
             phone.send("result", buildJsonObject {
                 put("id", replyTo)

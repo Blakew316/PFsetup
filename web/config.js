@@ -6,5 +6,5 @@ export const CONFIG = {
   relayKey: "sb_publishable_exFUL5voOBa-XERzwFLkqg_DKEydcc3",
   // Photo reading (Supabase Edge Function; needs a merchant access code).
   readUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-read-inventory",
-  version: "0.3.0",
+  version: "0.4.0",
 };
