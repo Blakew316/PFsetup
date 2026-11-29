@@ -363,16 +363,19 @@ def cmd_import_list(args) -> int:
     import subprocess
 
     from .productdb import ProductDB
-    from .sources import parse_permissible_list
+    from .sources import parse_approved_list, parse_permissible_list
 
     path = Path(args.file)
     if path.suffix.lower() == ".pdf":
         text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
-    records = parse_permissible_list(text, args.source)
     db = ProductDB.load(args.db)
     before = len(db.records)
+    if args.format == "dc":
+        # Wholesaler / name / product no. lists: merged with the item-number and name guards.
+        return _merge_web_records(db, parse_approved_list(text, args.source), args.source)
+    records = parse_permissible_list(text, args.source)
     for record in records:
         db.merge_strict(record)
     db.save()
@@ -412,6 +415,69 @@ def cmd_import_maker(args) -> int:
     db.save()
     print(f"{len(records)} {args.brand} products read; {len(db.records) - before} new, the rest merged.")
     return 0
+
+
+def _merge_web_records(db, records, label: str) -> int:
+    """Merge imported records with the guards in ``merge_checked`` and print what happened."""
+    before, conflicts = len(db.records), []
+    upcs_before = sum(len(r.upcs) for r in db.records)
+    for record in records:
+        db.merge_checked(record, conflicts)
+    db.save()
+    print(f"{len(records)} {label} products read ({sum(1 for r in records if r.upcs)} with barcodes, "
+          f"{sum(1 for r in records if r.video_url)} with videos); {len(db.records) - before} new, the rest merged; "
+          f"{sum(len(r.upcs) for r in db.records) - upcs_before} codes added.")
+    for note in conflicts:
+        print(f"  ! barcode conflict, left out: {note}")
+    return 0
+
+
+def cmd_import_shopify(args) -> int:
+    """Read a Shopify store's public catalogue (item numbers, barcodes, demo videos)."""
+    from .productdb import ProductDB
+    from .sources import Blocked, PoliteFetcher, crawl_shopify
+
+    db = ProductDB.load(args.db)
+    try:
+        records = crawl_shopify(args.store, args.source, PoliteFetcher(delay=args.delay),
+                                details=not args.no_details, limit=args.limit)
+    except Blocked as error:
+        print(f"Stopped: {error}. Don't retry this site.", file=sys.stderr)
+        return 1
+    return _merge_web_records(db, records, args.source)
+
+
+def cmd_import_woo(args) -> int:
+    """Read a maker's WooCommerce catalogue (item numbers, categories, demo videos)."""
+    from .productdb import ProductDB
+    from .sources import Blocked, PoliteFetcher, crawl_woocommerce
+
+    db = ProductDB.load(args.db)
+    try:
+        records = crawl_woocommerce(args.site, args.brand, args.source, PoliteFetcher(delay=args.delay),
+                                    pages=not args.no_pages, limit=args.limit)
+    except Blocked as error:
+        print(f"Stopped: {error}. Don't retry this site.", file=sys.stderr)
+        return 1
+    return _merge_web_records(db, records, args.source)
+
+
+def cmd_import_catalog(args) -> int:
+    """Merge a printed catalogue PDF that lists '<item> • UPC : <code>' under each product."""
+    import subprocess
+
+    from .productdb import ProductDB
+    from .sources import parse_upc_catalog
+
+    records = []
+    for path in args.files:
+        if Path(path).suffix.lower() == ".pdf":
+            text = subprocess.run(["pdftotext", "-bbox-layout", str(path), "-"], capture_output=True,
+                                  text=True, check=True).stdout
+        else:
+            text = Path(path).read_text(encoding="utf-8")
+        records += parse_upc_catalog(text, args.brand, args.source)
+    return _merge_web_records(ProductDB.load(args.db), records, args.source)
 
 
 def cmd_import_links(args) -> int:
@@ -504,6 +570,8 @@ def parser() -> argparse.ArgumentParser:
     il = sub.add_parser("import-list", help="merge a state permissible-fireworks list into the product database")
     il.add_argument("file", help="the list as PDF or pdftotext output")
     il.add_argument("--source", default="state-list", help="label stored with each entry, e.g. va-2026")
+    il.add_argument("--format", choices=["va", "dc"], default="va",
+                    help="va: distributor | item | name (Virginia); dc: wholesaler | name | product no. | country (DC)")
     il.add_argument("--db", help="product database file")
     il.set_defaults(func=cmd_import_list)
 
@@ -519,6 +587,34 @@ def parser() -> argparse.ArgumentParser:
     mk.add_argument("--source", default="maker-site")
     mk.add_argument("--db", help="product database file")
     mk.set_defaults(func=cmd_import_maker)
+
+    sh = sub.add_parser("import-shopify", help="read a Shopify store's public catalogue into the database "
+                        "(check the store's terms first)")
+    sh.add_argument("store", help="store address, e.g. https://example-fireworks.com")
+    sh.add_argument("--source", required=True, help="label stored with each entry, e.g. flashing-shop")
+    sh.add_argument("--delay", type=float, default=1.2, help="seconds between requests (minimum 1)")
+    sh.add_argument("--limit", type=int, help="only the first N products")
+    sh.add_argument("--no-details", action="store_true", help="listing only: no per-product requests (no barcodes)")
+    sh.add_argument("--db", help="product database file")
+    sh.set_defaults(func=cmd_import_shopify)
+
+    wo = sub.add_parser("import-woo", help="read a maker's WooCommerce catalogue into the database "
+                        "(check the site's terms first)")
+    wo.add_argument("site", help="site address, e.g. https://legendfireworks.com")
+    wo.add_argument("--brand", required=True)
+    wo.add_argument("--source", required=True, help="label stored with each entry, e.g. legend-site")
+    wo.add_argument("--delay", type=float, default=1.2, help="seconds between requests (minimum 1)")
+    wo.add_argument("--limit", type=int, help="only the first N products")
+    wo.add_argument("--no-pages", action="store_true", help="skip product pages (no demo videos)")
+    wo.add_argument("--db", help="product database file")
+    wo.set_defaults(func=cmd_import_woo)
+
+    ct = sub.add_parser("import-catalog", help="merge a catalogue PDF listing '<item> • UPC : <code>' per product")
+    ct.add_argument("files", nargs="+", help="catalogue PDFs (or their pdftotext -bbox-layout output)")
+    ct.add_argument("--brand", required=True)
+    ct.add_argument("--source", required=True, help="label stored with each entry, e.g. royal-2026")
+    ct.add_argument("--db", help="product database file")
+    ct.set_defaults(func=cmd_import_catalog)
 
     lk = sub.add_parser("import-links", help="merge barcodes stores linked on the phone into the database")
     lk.add_argument("files", nargs="+", help="pf-linked-barcodes.csv files exported from the phone app")

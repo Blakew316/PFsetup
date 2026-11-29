@@ -35,6 +35,27 @@ def name_key(name: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# Words that say what kind of firework something is, not which one.
+GENERIC_WORDS = set("""a an and the of in with by for to on
+shot shots shooter cake cakes aerial aerials xl xxl gram grams g fireworks firework pack pk pc pcs piece pieces
+box case assortment assorted fountain fountains candle candles roman rocket rockets repeater repeaters finale
+large small mini big super mega new color colors colour multi multicolor set kit single ball balls
+mortar mortars shell shells artillery canister sparkler sparklers novelty novelties""".split())
+
+
+def name_words(name: str) -> set[str]:
+    return {w for w in name_key(name).split() if w not in GENERIC_WORDS and not w.isdigit() and len(w) > 1}
+
+
+def names_agree(a: Record, b: Record) -> bool:
+    """True if two records' names share a distinctive word ("Ice Frozen" ~ "Ice Frozen 20-Shot")."""
+    words_a = set().union(*(name_words(n) for n in a.names()))
+    words_b = set().union(*(name_words(n) for n in b.names()))
+    if not words_a or not words_b:  # e.g. "500 Gram Cake": nothing to compare, trust the code
+        return True
+    return bool(words_a & words_b)
+
+
 @dataclass
 class Record:
     name: str
@@ -200,6 +221,9 @@ class ProductDB:
                              and (not brand or not r.brand or not r.sources or name_key(r.brand) == brand)), None)
             if existing is not None and brand and existing.brand and not existing.sources:
                 existing.brand = incoming.brand
+        return self._merge_into(existing, incoming)
+
+    def _merge_into(self, existing: Record | None, incoming: Record) -> Record:
         if existing is None:
             incoming.updated = incoming.updated or date.today().isoformat()
             self.records.append(incoming)
@@ -216,10 +240,49 @@ class ProductDB:
             existing.aliases.append(incoming.name)
         if incoming.video_url and not existing.video_url:
             existing.video_url, existing.video_title, existing.confidence = incoming.video_url, incoming.video_title, incoming.confidence
+            existing.video_channel = existing.video_channel or incoming.video_channel
         for src in incoming.sources:
             if src not in existing.sources:
                 existing.sources.append(src)
         return existing
+
+    def merge_checked(self, incoming: Record, conflicts: list[str] | None = None) -> Record:
+        """:meth:`merge_strict` for web-store and catalogue imports, with two guards.
+
+        * Item numbers repeat across makers ("P0830" means different things to two
+          distributors), so a match on the item number alone also needs the names to
+          share a real word; otherwise the import is kept as its own product.
+        * A barcode already on a product with an unrelated name is not merged: one of
+          the two sources is wrong, so it is left out and reported in ``conflicts``.
+        """
+        notes = conflicts if conflicts is not None else []
+        for upc in list(incoming.upcs):
+            owner = self.by_code(upc)
+            if owner is not None and not names_agree(owner, incoming):
+                notes.append(f"{upc}: {incoming.name!r} ({incoming.brand}, {'|'.join(incoming.sources)}) "
+                             f"is already {owner.name!r} ({owner.brand}, {'|'.join(owner.sources)})")
+                incoming.upcs.remove(upc)
+        existing = next((o for o in (self.by_code(u) for u in incoming.upcs) if o), None)
+        if existing is None and incoming.sku:
+            owner = self.by_code(incoming.sku)
+            existing = owner if owner is not None and names_agree(owner, incoming) else None
+            if owner is not None and existing is None:
+                return self._merge_into(None, incoming)  # same item number, different product
+        if existing is None:
+            # Exact name: same brand, or a product we know nothing else about yet. A
+            # same-named item from another distributor with its own item number
+            # ("Tornado", "Fiesta") is a different product.
+            keys = {name_key(n) for n in incoming.names()}
+            brand = name_key(incoming.brand)
+            for record in self.records:
+                if not keys & {name_key(n) for n in record.names()}:
+                    continue
+                if brand and name_key(record.brand) == brand:
+                    existing = record
+                    break
+                if not record.brand and not record.code_keys():
+                    existing = existing or record
+        return self._merge_into(existing, incoming)
 
     def learn_code(self, record: Record, code: str) -> bool:
         """Remember that ``code`` is printed on ``record``'s box. False if already known."""
