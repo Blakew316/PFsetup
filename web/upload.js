@@ -201,42 +201,88 @@ function fileStem(r) {
 }
 const ready = () => rows.filter((r) => r.video && (r.upc || r.sku));
 
+const YTDLP_OPTS = "--no-playlist -S vcodec:h264,res:1080,acodec:m4a --merge-output-format mp4 --retries 5";
+
 $("dl-win").addEventListener("click", () => {
   const list = ready();
   if (!list.length) return toast("No products have both a code and a video yet");
   const lines = [
     "@echo off",
-    "rem PF Fireworks demo downloads. Put this file in PFFireworks\\videos on the drive and double-click it.",
-    'cd /d "%~dp0"',
-    "set OPTS=--no-playlist -S vcodec:h264,res:1080,acodec:m4a --merge-output-format mp4 --retries 5",
+    "setlocal",
+    "rem PF Fireworks demo downloads (Windows). Double-click this file.",
+    "rem If Windows shows \"Windows protected your PC\", click More info, then Run anyway.",
     "",
-    ...list.map((r) => `yt-dlp %OPTS% -o "${fileStem(r)}.%%(ext)s" "${r.video}"`),
+    "where yt-dlp >nul 2>nul",
+    "if errorlevel 1 (",
+    "  echo yt-dlp is not installed yet. Open PowerShell and run these three lines:",
+    "  echo     winget install yt-dlp.yt-dlp",
+    "  echo     winget install Gyan.FFmpeg",
+    "  echo     winget install DenoLand.Deno",
+    "  echo Then close PowerShell and double-click this file again.",
+    "  pause",
+    "  exit /b 1",
+    ")",
+    "",
+    "rem Use the PF Fireworks drive if it is plugged in; otherwise a folder on the Desktop.",
+    'set "DEST="',
+    'for %%D in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do if not defined DEST if exist "%%D:\\PFFireworks\\videos\\" set "DEST=%%D:\\PFFireworks\\videos"',
+    'if not defined DEST set "DEST=%USERPROFILE%\\Desktop\\PFFireworks\\videos"',
+    'if not exist "%DEST%" mkdir "%DEST%"',
+    'cd /d "%DEST%"',
+    "echo Saving videos to %DEST%",
+    "echo.",
+    `set "OPTS=${YTDLP_OPTS}"`,
+    "set /a OK=0",
+    "set /a FAIL=0",
+    "",
+    ...list.map((r) => `yt-dlp %OPTS% -o "${fileStem(r)}.%%(ext)s" "${r.video}" && (set /a OK+=1) || (set /a FAIL+=1 & echo FAILED: ${fileStem(r).replace(/[&|<>^%]/g, " ")})`),
     "",
     "echo.",
-    `echo Finished ${list.length} downloads. Scroll up to see any errors.`,
+    "echo Done: %OK% downloaded, %FAIL% failed. Videos are in %DEST%",
     "pause",
   ];
-  download("download-videos.bat", lines.join("\r\n") + "\r\n", "application/x-bat");
+  download("pf-download-videos.bat", lines.join("\r\n") + "\r\n", "application/x-bat");
   skippedNote();
 });
 
 $("dl-mac").addEventListener("click", () => {
   const list = ready();
   if (!list.length) return toast("No products have both a code and a video yet");
-  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const q = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
   const lines = [
     "#!/bin/bash",
-    "# PF Fireworks demo downloads. Put this file in PFFireworks/videos on the drive and double-click it.",
-    'cd "$(dirname "$0")"',
-    "OPTS=(--no-playlist -S vcodec:h264,res:1080,acodec:m4a --merge-output-format mp4 --retries 5)",
+    "# PF Fireworks demo downloads (Mac).",
+    "# Run it in Terminal (double-clicking a downloaded script is blocked by macOS):",
+    "#     bash ~/Downloads/pf-download-videos.sh",
     "",
-    ...list.map((r) => `yt-dlp "\${OPTS[@]}" -o ${q(fileStem(r) + ".%(ext)s")} ${q(r.video)}`),
+    "if ! command -v yt-dlp >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then",
+    '  echo "yt-dlp or ffmpeg is not installed yet. Run this in Terminal, then run this script again:"',
+    '  echo "    brew install yt-dlp ffmpeg deno"',
+    "  command -v brew >/dev/null 2>&1 || echo \"(Homebrew first: https://brew.sh)\"",
+    "  exit 1",
+    "fi",
     "",
-    `echo; echo "Finished ${list.length} downloads. Scroll up to see any errors."`,
+    "# Use the PF Fireworks drive if it is plugged in; otherwise a folder on the Desktop.",
+    'DEST=""',
+    'for d in /Volumes/*/PFFireworks/videos; do [ -d "$d" ] && DEST="$d" && break; done',
+    'if [ -z "$DEST" ]; then',
+    '  drives=(); for v in /Volumes/*; do [ -d "$v" ] && [ "$v" != "/Volumes/Macintosh HD" ] && [ -w "$v" ] && drives+=("$v"); done',
+    '  if [ "${#drives[@]}" -eq 1 ]; then DEST="${drives[0]}/PFFireworks/videos"; else DEST="$HOME/Desktop/PFFireworks/videos"; fi',
+    "fi",
+    'mkdir -p "$DEST" && cd "$DEST" || { echo "Could not open $DEST"; exit 1; }',
+    'echo "Saving videos to: $DEST"; echo',
+    "",
+    `OPTS=(${YTDLP_OPTS})`,
+    "ok=0; fail=0; failed=()",
+    'get() { if yt-dlp "${OPTS[@]}" -o "$1.%(ext)s" "$2"; then ok=$((ok+1)); else fail=$((fail+1)); failed+=("$1"); fi; }',
+    "",
+    ...list.map((r) => `get ${q(fileStem(r))} ${q(r.video)}`),
+    "",
+    'echo; echo "Done: $ok downloaded, $fail failed. Videos are in $DEST"',
+    'for f in "${failed[@]}"; do echo "  failed: $f"; done',
   ];
-  download("download-videos.command", lines.join("\n") + "\n", "text/x-shellscript");
+  download("pf-download-videos.sh", lines.join("\n") + "\n", "text/x-shellscript");
   skippedNote();
-  toast("On a Mac, run once in Terminal: chmod +x download-videos.command");
 });
 
 $("dl-csv").addEventListener("click", () => {

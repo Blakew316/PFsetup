@@ -87,10 +87,14 @@
         <div class="sheet-stack">
           <button class="btn primary block" type="button" id="dl-xlsx">Download Excel file</button>
           <button class="btn block" type="button" id="dl-win">Download script for Windows</button>
-          <button class="btn block" type="button" id="dl-mac">Download script for Mac</button>
+          <button class="btn block" type="button" id="dl-mac">Download script for Mac (run in Terminal)</button>
           <button class="btn block" type="button" id="dl-csv">Download product list (CSV)</button>
         </div>
-        <p class="note left">Put the script in the <code>PFFireworks/videos</code> folder on the drive and double-click it. Setup steps are in the merchant guide.</p>
+        <div class="howto">
+          <p><strong>Mac:</strong> open Terminal and run <code>bash ~/Downloads/pf-download-videos.sh</code></p>
+          <p><strong>Windows:</strong> double-click the file. If Windows warns you, choose More info, then Run anyway.</p>
+          <p>With the PF drive plugged in, videos go straight onto it. Otherwise they go to a PFFireworks folder on your Desktop.</p>
+        </div>
       </section>
     </section>
   </main>

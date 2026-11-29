@@ -224,7 +224,7 @@ the errors are listed at the end so you can fix them.
    `download-videos.bat`, and save it **in the `videos` folder on the drive**.
 3. Double-click `download-videos.bat`. A window opens and works through the list.
 
-### Mac: `download-videos.command`
+### Mac: `download-videos.sh`
 
 1. Open **TextEdit**, choose **Format → Make Plain Text**, and paste:
 
@@ -241,14 +241,16 @@ the errors are listed at the end so you can fix them.
    echo "All done. Scroll up to see any errors."
    ```
 
-2. Save it as `download-videos.command` in the drive's `videos` folder.
-3. Make it double-clickable. In Terminal, once:
+2. Save it as `download-videos.sh` in the drive's `videos` folder.
+3. Run it from **Terminal**: type `bash ` (with a space), drag the file into the Terminal window, and press **Return**.
 
-   ```bash
-   chmod +x "/Volumes/PFDRIVE/PFFireworks/videos/download-videos.command"
-   ```
+   > Don't double-click script files on a Mac. macOS blocks downloaded and
+   > hand-made scripts ("you don't have permission" or "can't be verified");
+   > running them with `bash` in Terminal avoids both.
 
-4. Double-click `download-videos.command`.
+> **Easier:** the Upload page (https://blakew316.github.io/PFsetup/upload) writes this
+> script for you. Download it and run `bash ~/Downloads/pf-download-videos.sh`. It finds
+> the PF drive by itself and reports which videos failed.
 
 ### Quick chain on one line (no script file)
 
