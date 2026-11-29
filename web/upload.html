@@ -29,26 +29,38 @@
     <p class="sub">Add a spreadsheet, or photos of your inventory sheets and product boxes. You get back an Excel file with barcodes, item numbers and demo videos.</p>
 
     <section class="group first">
-      <h3 class="group-title">Photos</h3>
-      <div class="sheet-stack">
-        <label class="btn primary block file-btn">
-          <input type="file" id="photos-paper" accept="image/*" multiple>
-          Photos of inventory sheets or receipts
-        </label>
-        <label class="btn block file-btn">
-          <input type="file" id="photos-boxes" accept="image/*" multiple>
-          Photos of boxes (reads the barcodes)
-        </label>
-      </div>
-      <p class="note left" id="photo-status"></p>
-      <label class="field code-field" id="code-field">
-        <span class="label">Access code from PF Fireworks</span>
-        <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX">
-      </label>
+      <h3 class="group-title">1. Access code</h3>
+      <input id="access-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX" aria-label="Access code from PF Fireworks">
     </section>
 
     <section class="group">
-      <h3 class="group-title">Spreadsheet</h3>
+      <h3 class="group-title">2. Add photos</h3>
+      <div class="sheet-stack">
+        <label class="btn block file-btn">
+          <input type="file" id="photos-paper" accept="image/*" multiple>
+          Inventory sheets or receipts
+        </label>
+        <label class="btn block file-btn">
+          <input type="file" id="photos-boxes" accept="image/*" multiple>
+          Product boxes (for barcodes)
+        </label>
+      </div>
+      <div class="picked" id="picked" hidden>
+        <div class="thumbs" id="thumbs"></div>
+        <p class="note left" id="picked-text"></p>
+        <button class="btn link-clear" type="button" id="clear-photos">Clear</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h3 class="group-title">3. Read</h3>
+      <button class="btn primary block" type="button" id="read-photos" disabled>Add photos first</button>
+      <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
+      <p class="note left" id="photo-status"></p>
+    </section>
+
+    <section class="group">
+      <h3 class="group-title">Or use a spreadsheet</h3>
       <label class="btn block file-btn">
         <input type="file" id="file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         Choose Excel or CSV file
@@ -57,7 +69,9 @@
     </section>
 
     <section id="results" hidden>
+      <h2 class="results-title">Your products</h2>
       <div class="stats" id="stats"></div>
+      <button class="btn primary block" type="button" id="dl-xlsx-top">Download Excel file</button>
 
       <div class="segmented" role="tablist">
         <button type="button" role="tab" data-filter="all" aria-selected="true">All</button>

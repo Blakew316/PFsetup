@@ -279,15 +279,57 @@ const CODE_KEY = "pf.accessCode";
 try { $("access-code").value = localStorage.getItem(CODE_KEY) || ""; } catch {}
 $("access-code").addEventListener("change", () => { try { localStorage.setItem(CODE_KEY, $("access-code").value.trim()); } catch {} });
 
-$("photos-paper").addEventListener("change", (e) => readPhotos([...e.target.files], "paperwork").finally(() => { e.target.value = ""; }));
-$("photos-boxes").addEventListener("change", (e) => readPhotos([...e.target.files], "boxes").finally(() => { e.target.value = ""; }));
+// Photos are collected first, then read with an explicit button.
+let picked = []; // { file, kind, url }
+for (const [id, kind] of [["photos-paper", "paperwork"], ["photos-boxes", "boxes"]]) {
+  $(id).addEventListener("change", (e) => {
+    for (const file of e.target.files) picked.push({ file, kind, url: URL.createObjectURL(file) });
+    e.target.value = "";
+    renderPicked();
+  });
+}
+$("clear-photos").addEventListener("click", () => { picked.forEach((p) => URL.revokeObjectURL(p.url)); picked = []; renderPicked(); });
+$("access-code").addEventListener("input", renderPicked);
+
+function renderPicked() {
+  $("picked").hidden = picked.length === 0;
+  $("thumbs").replaceChildren(...picked.map((p) => Object.assign(document.createElement("img"), { src: p.url, alt: "" })));
+  const paper = picked.filter((p) => p.kind === "paperwork").length, boxes = picked.length - paper;
+  $("picked-text").textContent = [paper && `${paper} sheet or receipt photo${paper === 1 ? "" : "s"}`, boxes && `${boxes} box photo${boxes === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  const btn = $("read-photos");
+  const hasCode = $("access-code").value.trim().length > 0;
+  btn.disabled = !picked.length || !hasCode;
+  btn.textContent = !picked.length ? "Add photos first" : !hasCode ? "Enter your access code above" : `Read ${picked.length} photo${picked.length === 1 ? "" : "s"}`;
+}
+
+$("read-photos").addEventListener("click", async () => {
+  const jobs = picked.slice();
+  if (!jobs.length) return;
+  Object.assign(totals, { added: 0, updated: 0, problems: [] });
+  $("read-photos").disabled = true;
+  $("progress").hidden = false;
+  $("progress-bar").style.width = "4%";
+  const paper = jobs.filter((j) => j.kind === "paperwork").map((j) => j.file);
+  const boxes = jobs.filter((j) => j.kind === "boxes").map((j) => j.file);
+  const ok1 = paper.length ? await readPhotos(paper, "paperwork", 0, jobs.length) : true;
+  const ok2 = ok1 && boxes.length ? await readPhotos(boxes, "boxes", paper.length, jobs.length) : ok1;
+  $("progress").hidden = true;
+  if (ok2) {
+    picked.forEach((p) => URL.revokeObjectURL(p.url));
+    picked = [];
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  renderPicked();
+});
+renderPicked();
 
 const BATCH = 4;
+const totals = { added: 0, updated: 0, problems: [] }; // across one press of "Read"
 
-async function readPhotos(files, kind) {
-  if (!files.length) return;
+async function readPhotos(files, kind, doneBefore = 0, total = files.length) {
+  if (!files.length) return true;
   const code = $("access-code").value.trim();
-  if (!code) { $("access-code").focus(); return toast("Enter your PF access code first"); }
+  if (!code) { $("access-code").focus(); toast("Enter your PF access code first"); return false; }
   try { localStorage.setItem(CODE_KEY, code); } catch {}
   await dbReady;
   const status = $("photo-status");
@@ -297,7 +339,8 @@ async function readPhotos(files, kind) {
 
   for (let start = 0; start < files.length; start += BATCH) {
     const batch = files.slice(start, start + BATCH);
-    status.textContent = `Reading photos ${start + 1}–${start + batch.length} of ${files.length}…`;
+    status.textContent = `Reading photo${batch.length === 1 ? "" : "s"} ${doneBefore + start + 1}${batch.length > 1 ? `–${doneBefore + start + batch.length}` : ""} of ${total}… this takes about 20 seconds per batch`;
+    $("progress-bar").style.width = `${Math.max(4, ((doneBefore + start) / total) * 100)}%`;
     const prepared = await Promise.all(batch.map(prepareImage));
     // Barcodes are decoded on this device, from the full-size photo: exact digits, no guessing.
     const decoded = detector ? await Promise.all(prepared.map((p) => decodeBarcodes(detector, p.bitmap))) : [];
@@ -311,8 +354,8 @@ async function readPhotos(files, kind) {
       result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || `Error ${res.status}`);
     } catch (err) {
-      status.textContent = "";
-      return toast(err.message === "Failed to fetch" ? "Couldn't reach the photo service. Check the connection." : err.message);
+      status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the photo service. Check the internet connection and try again." : err.message;
+      return false;
     }
     for (const item of result.items || []) {
       const photo = batch.length > 1 ? (item.photo || 1) - 1 : 0;
@@ -324,10 +367,13 @@ async function readPhotos(files, kind) {
     save();
     render();
   }
+  $("progress-bar").style.width = `${((doneBefore + files.length) / total) * 100}%`;
+  totals.added += added; totals.updated += updated; totals.problems.push(...problems);
   status.textContent = [
-    `${added} added, ${updated} updated from ${files.length} photo${files.length === 1 ? "" : "s"}.`,
-    problems.length ? `Couldn't read: ${problems.join("; ")}` : "",
+    `Done: ${totals.added} added, ${totals.updated} updated.`,
+    totals.problems.length ? `Couldn't read: ${totals.problems.join("; ")}` : "",
   ].filter(Boolean).join(" ");
+  return true;
 }
 
 function mergeItem(item, scannedCode, kind) {
@@ -380,6 +426,7 @@ async function decodeBarcodes(detector, bitmap) {
 }
 
 // ---------- Excel download ----------
+$("dl-xlsx-top").addEventListener("click", () => $("dl-xlsx").click());
 $("dl-xlsx").addEventListener("click", () => {
   if (!rows.length) return toast("Add products first");
   const headers = ["Barcode (UPC)", "Item number", "Product", "Brand", "Category", "Quantity", "Demo video", "Needs check"];

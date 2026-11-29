@@ -217,3 +217,16 @@ input::placeholder { color: var(--text-3); }
 .code-field { margin-top: 14px; }
 .segmented { grid-template-columns: repeat(4, 1fr); }
 .products .state.check { color: var(--accent); }
+
+/* Upload: picked photos, progress */
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.picked { margin-top: 12px; }
+.thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; background: var(--surface); }
+.picked .note { margin-top: 8px; }
+.link-clear { min-height: 36px; padding: 0 12px; margin-top: 8px; font-size: 15px; font-weight: 500; background: none; color: var(--text-2); }
+.progress { height: 4px; border-radius: 2px; background: var(--surface-2); margin-top: 12px; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--text); transition: width 0.3s; }
+.results-title { margin: 32px 0 0; }
+.stats { margin: 14px 0 14px; }
+#dl-xlsx-top { margin-bottom: 16px; }
