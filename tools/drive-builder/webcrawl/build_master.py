@@ -216,7 +216,13 @@ def write(out, path, stats):
     book = openpyxl.Workbook(); ws = book.active; ws.title = "All products"
     heads = list(out[0].keys()); ws.append(heads)
     out.sort(key=lambda r: (r["Brand"] or "~", r["Product"].lower()))
-    for r in out: ws.append([r[h] for h in heads])
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    def cell(v):
+        # a store's text can carry control characters (or a stray list/dict); Excel stores neither
+        if v is None or isinstance(v, (int, float)): return v
+        v = v if isinstance(v, str) else (", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v))
+        return ILLEGAL_CHARACTERS_RE.sub("", v)[:32000]
+    for r in out: ws.append([cell(r[h]) for h in heads])
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1C1C1E"); c.alignment = Alignment(wrap_text=True, vertical="top")
     widths = {"Brand": 20, "Product": 34, "Item number": 14, "Barcodes": 30, "Store SKUs": 18, "Category": 18, "Description": 60, "Prices by store": 50,
