@@ -39,7 +39,14 @@ def money(v):
 SITE_COUNTS = {}
 REFUSED = ["miraclefireworks.com", "brightstarfireworks.com", "superiorfireworks.com", "lidufireworks.com",
            "krazykevin.com", "mrfireworks.com", "shockwavefireworks.com", "bigboomfireworks.com", "jjfireworks.com",
-           "captainboom.com", "youtube.com (single-video pages ask for sign-in; channel listings were used)"]
+           "captainboom.com", "hooksettfireworks.com", "starrfireworks.com", "indyfireworks.com", "okfireworks.com",
+           "americanthunderfireworks.com", "pyrouniverse.com", "thefireworksstore.com", "evolutionfireworks.com",
+           "fireworkstown.com (429 too many requests)", "twistedthunder.com (bot check)", "kastnerpyrotechnics.com (bot check)",
+           "indianafireworks.com", "skybacon.com", "www.scbfireworks.com (bot check)",
+           "springfieldfireworks.com (bot check after 200 products)", "atomicfireworks.com (bot check after 265 products)",
+           "www.redlanternfireworks.com (product data only through a private data feed)",
+           "shop.76fireworks.com (data feed closed to us by robots.txt; names and item numbers from its sitemap)",
+           "youtube.com (single-video pages ask for sign-in; channel listings and search were used)"]
 
 def main():
     db = list(csv.DictReader(open(DB)))
