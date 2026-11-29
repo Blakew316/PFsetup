@@ -24,6 +24,15 @@ MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Lege
 # Maker sites whose "SKU" field holds something else (shot counts, internal ids)
 UNTRUSTED_SKUS = {"www.pandafireworks.com", "bellinofireworks.com"}
 
+# A maker's own catalogue or item list published as a document (out/doc-*.jsonl): its item numbers are printed on the boxes.
+MAKER_DOCS = [("dominatorfireworks.com-", "Dominator Fireworks"), ("redrhinofireworks.com-", "Red Rhino Fireworks"),
+              ("cuttingedgefireworks.com-", "Cutting Edge Fireworks"), ("greatgrizzly.com-", "Great Grizzly Fireworks"),
+              ("royalpyrotechnie.com-", "Royal Pyrotechnie"), ("sfxfireworks.com-", "SFX Fireworks"),
+              ("wwf-2024-catalog-pdf", "Flashing Fireworks")]
+
+def maker_of(store):
+    return next((b for prefix, b in MAKER_DOCS if store.startswith(prefix)), None)
+
 def load_rows(paths):
     for p in paths:
         for line in open(p):
@@ -37,7 +46,7 @@ def records(rows):
     for store, rs in by_store.items():
         code_count = collections.Counter(c for r in rs for c in set(r.get("upcs") or []))
         video_count = collections.Counter(r.get("video") for r in rs if r.get("video"))
-        maker = store in MAKERS
+        maker = store in MAKERS or maker_of(store) is not None
         for r in rs:
             sku = (r.get("sku") or "").strip().upper() if maker else ""
             if sku and (not re.search(r"\d", sku) or len(sku) > 20): sku = ""
@@ -48,7 +57,7 @@ def records(rows):
             name = _clean_shop_name(staged.product_name(r.get("name") or ""), sku)
             name = re.sub(r"(?i)\s*[-–|(]?\s*\b(case|cs)\s*\d+\s*/\s*\d+\)?\s*$", "", name)  # "Kevin Case 2/1"
             if len(name) < 2: continue
-            brand = staged.store_brand(store, r.get("brand") or "") or MAKERS.get(store, "")
+            brand = staged.store_brand(store, r.get("brand") or "") or MAKERS.get(store, "") or (maker_of(store) or "")
             video = r.get("video") or ""
             # a maker's own hosted demo file is fine too (the drive builder downloads plain mp4s)
             hosted = maker and re.search(r"\.mp4(\?|$)", video or "", re.I)

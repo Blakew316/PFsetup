@@ -48,7 +48,7 @@ ALIASES = {"phantomfireworks": "Phantom Fireworks", "phantom": "Phantom Firework
            "happy family": "Happy Family Fireworks", "pyro demon": "Pyro Demon Fireworks", "miracle": "Miracle Fireworks",
            "space ranger": "Space Ranger Fireworks", "boomer": "Boomer Fireworks", "red apple®": "Red Apple Fireworks",
            "red apple": "Red Apple Fireworks", "red apple® fireworks": "Red Apple Fireworks", "shogun": "Shogun Fireworks",
-           "megabanger": "Megabanger", "bothers pyrotechnics": "Brothers Pyrotechnics", "wholesale phantom": "Phantom Fireworks", "bothers": "Brothers Pyrotechnics", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
+           "megabanger": "Megabanger", "great grizzly": "Great Grizzly Fireworks", "royal pyrotechnie": "Royal Pyrotechnie", "red rhino": "Red Rhino Fireworks", "sfx fireworks": "SFX Fireworks", "bothers pyrotechnics": "Brothers Pyrotechnics", "wholesale phantom": "Phantom Fireworks", "bothers": "Brothers Pyrotechnics", "heavyweight": "Heavyweight Fireworks", "panda": "Panda Fireworks", "big king": "Big King Fireworks"}
 
 def brand(raw: str) -> str:
     """One spelling per maker: "phantomfireworks", "PHANTOM" and "Phantom Fireworks" are the same brand."""
@@ -60,6 +60,12 @@ def brand(raw: str) -> str:
     if key in ALIASES: return ALIASES[key]
     short = re.sub(r"\s+(fireworks?|pyrotechnics|inc\.?|llc|co\.?)$", "", key)
     if short in ALIASES: return ALIASES[short]
+    # "Pro-Level: Dominator", "Great Grizzly / Fire Factory (NCI)": a known brand named inside
+    for k, v in sorted(ALIASES.items(), key=lambda kv: -len(kv[0])):
+        if len(k) >= 5 and re.search(rf"\b{re.escape(k)}\b", key):
+            return v
+    if len(re.sub(r"[^a-z]", "", key)) <= 3:
+        return ""  # a list's own abbreviation ("MCL", "TG"), not a brand we can name
     c = _canon(b)
     return c.title() if c.isupper() or c.islower() else c
 

@@ -148,12 +148,19 @@ def main():
         sup = "; ".join(dict.fromkeys(
             f"{label.replace('pricelist-', '')}: {prices[c]}" for label, prices in supplier.items()
             if label in sources or (bk and bk in label) for c in codes_up if c in prices))
-        is_case = lambda w: w["store"] in CASE_STORES or w.get("wholesale_case")
-        shelf = [(w["store"], money(w.get("price"))) for w in web if not is_case(w) and money(w.get("price"))]
+        def is_case(w):
+            note = str(w.get("price_note") or "")
+            return (w["store"] in CASE_STORES or bool(w.get("wholesale_case"))
+                    or (re.search(r"(?i)case price|per case|case pack", note) and not re.match(r"(?i)\s*(unit|retail|sample|suggested|list price)", note)))
+        def current(w):  # US dollars and not an old price list
+            return (w.get("currency") or "USD") == "USD" and not re.search(r"-(19|200|201|202[0-3])\d?", w["store"] + "-")
+        shelf = [(w["store"], money(w.get("price"))) for w in web if not is_case(w) and current(w) and money(w.get("price"))]
         if len(shelf) >= 3:  # one store's per-piece or misread price is not the product's price
             mid = statistics.median(p for _, p in shelf)
             shelf = [(s, p) for s, p in shelf if mid / 4 <= p <= mid * 4]
-        case = [(w["store"], money(w.get("price"))) for w in web if is_case(w) and money(w.get("price"))]
+        case = [(w["store"], money(w.get("price"))) for w in web if is_case(w) and current(w) and money(w.get("price"))]
+        listed = [(w["store"] + ("" if (w.get("currency") or "USD") == "USD" else f" ({w['currency']})"), money(w.get("price")))
+                  for w in web if money(w.get("price"))]
         videos = [base["video_url"]] if base and base["video_url"] else []
         for w in web:
             if w.get("video") and w["video"] not in videos: videos.append(w["video"])
@@ -178,7 +185,7 @@ def main():
             "Demo video": videos[0] if videos else "", "More videos": " ".join(videos[1:4]),
             "Possible video (check)": "" if videos else next((maybe[c.upper()] for c in skus + codes if c.upper() in maybe), ""),
             "Stores selling it": len({w["store"] for w in web}),
-            "Prices by store": "; ".join(f"{s}: {p:.2f}" for s, p in sorted(set(shelf + case))),
+            "Prices by store": "; ".join(f"{s}: {p:.2f}" for s, p in sorted(set(listed))),
             "Product page": next((w["url"] for w in web), ""), "Image": next((w["image"] for w in web if w.get("image")), ""),
             "Description": re.sub(r"\s+", " ", desc)[:1000],
             "Sources": ", ".join(dict.fromkeys(sources + [w["store"] for w in web])),
