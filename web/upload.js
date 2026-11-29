@@ -4,15 +4,19 @@ import { readXlsx } from "./xlsx.js";
 import { buildXlsx } from "./xlsx-write.js";
 import { findProduct, matchKey, nameKey } from "./match.js";
 import { CONFIG } from "./config.js";
-import { createDetector } from "./scanner.js";
+import { createDetector, decodeImage } from "./scanner.js";
 
-// Background video: plays only while on screen; a still frame for reduced motion.
+// Background video: the still frame shows at once; the video only starts downloading once
+// the page itself has finished loading, so it never slows down the parts you use. It plays
+// only while on screen, and never for reduced motion.
 const heroVideo = document.getElementById("hero-video");
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  heroVideo.removeAttribute("autoplay");
-  heroVideo.pause();
-} else {
-  new IntersectionObserver(([e]) => (e.isIntersecting ? heroVideo.play().catch(() => {}) : heroVideo.pause())).observe(heroVideo);
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const start = () => {
+    heroVideo.preload = "auto";
+    new IntersectionObserver(([e]) => (e.isIntersecting ? heroVideo.play().catch(() => {}) : heroVideo.pause())).observe(heroVideo);
+  };
+  const afterLoad = () => ("requestIdleCallback" in window ? requestIdleCallback(start, { timeout: 1500 }) : setTimeout(start, 300));
+  document.readyState === "complete" ? afterLoad() : addEventListener("load", afterLoad, { once: true });
 }
 
 const $ = (id) => document.getElementById(id);
@@ -398,75 +402,96 @@ function renderPicked() {
 $("read-photos").addEventListener("click", async () => {
   const jobs = picked.slice();
   if (!jobs.length) return;
-  Object.assign(totals, { added: 0, updated: 0, problems: [] });
+  const code = $("access-code").value.trim();
+  if (!code) { $("access-code").focus(); toast("Enter your PF access code first"); return; }
+  try { localStorage.setItem(CODE_KEY, code); } catch {}
   $("read-photos").disabled = true;
   $("progress").hidden = false;
   $("progress-bar").style.width = "4%";
-  const paper = jobs.filter((j) => j.kind === "paperwork").map((j) => j.file);
-  const boxes = jobs.filter((j) => j.kind === "boxes").map((j) => j.file);
-  const ok1 = paper.length ? await readPhotos(paper, "paperwork", 0, jobs.length) : true;
-  const ok2 = ok1 && boxes.length ? await readPhotos(boxes, "boxes", paper.length, jobs.length) : ok1;
+  const failed = await readPhotos(jobs, code);
   $("progress").hidden = true;
-  if (ok2) {
-    picked.forEach((p) => URL.revokeObjectURL(p.url));
-    picked = [];
-    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  // Photos that went through are cleared; any that failed stay, ready for another try.
+  for (const p of picked) if (!failed.has(p)) URL.revokeObjectURL(p.url);
+  picked = picked.filter((p) => failed.has(p));
+  if (failed.size < jobs.length) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   renderPicked();
 });
 renderPicked();
 
-const BATCH = 4;
-const totals = { added: 0, updated: 0, problems: [] }; // across one press of "Read"
+// Two photos per request and three requests at a time: the first results show up quickly
+// and a long sheet doesn't wait on the one before it.
+const BATCH = 2;
+const PARALLEL = 3;
 
-async function readPhotos(files, kind, doneBefore = 0, total = files.length) {
-  if (!files.length) return true;
-  const code = $("access-code").value.trim();
-  if (!code) { $("access-code").focus(); toast("Enter your PF access code first"); return false; }
-  try { localStorage.setItem(CODE_KEY, code); } catch {}
-  await dbReady;
+/** Reads every picked photo. Returns the set of jobs that couldn't be read. */
+async function readPhotos(jobs, code) {
   const status = $("photo-status");
-  const detector = kind === "boxes" ? await createDetector().catch(() => null) : null;
-  let added = 0, updated = 0;
-  const problems = [];
+  await dbReady;
+  const needsDetector = jobs.some((j) => j.kind === "boxes");
+  const detector = needsDetector ? createDetector().catch(() => null) : null;
+  const batches = [];
+  for (const kind of ["paperwork", "boxes"]) {
+    const ofKind = jobs.filter((j) => j.kind === kind);
+    for (let i = 0; i < ofKind.length; i += BATCH) batches.push({ kind, jobs: ofKind.slice(i, i + BATCH) });
+  }
+  let added = 0, updated = 0, done = 0;
+  const problems = [], errors = [], failed = new Set();
+  const total = jobs.length;
+  const progress = () => {
+    $("progress-bar").style.width = `${Math.max(4, (done / total) * 100)}%`;
+    status.textContent = done < total ? `Reading ${total} photo${total === 1 ? "" : "s"}… ${done} done` : "";
+  };
+  progress();
 
-  for (let start = 0; start < files.length; start += BATCH) {
-    const batch = files.slice(start, start + BATCH);
-    status.textContent = `Reading photo${batch.length === 1 ? "" : "s"} ${doneBefore + start + 1}${batch.length > 1 ? `–${doneBefore + start + batch.length}` : ""} of ${total}…`;
-    $("progress-bar").style.width = `${Math.max(4, ((doneBefore + start) / total) * 100)}%`;
-    const prepared = await Promise.all(batch.map(prepareImage));
-    // Barcodes are decoded on this device, from the full-size photo: exact digits, no guessing.
-    const decoded = detector ? await Promise.all(prepared.map((p) => decodeBarcodes(detector, p.bitmap))) : [];
+  async function run(batch) {
+    const prepared = await Promise.all(batch.jobs.map((j) => prepareImage(j.file, batch.kind === "boxes")));
+    // Barcodes are decoded on this device from the full-size photo (exact digits, no
+    // guessing), while the request is in flight.
+    const decoding = batch.kind === "boxes"
+      ? detector.then((d) => (d ? Promise.all(prepared.map((p) => decodeImage(d, p.bitmap))) : []))
+      : Promise.resolve([]);
     let result;
     try {
       const res = await fetch(CONFIG.readUrl, {
         method: "POST",
         headers: { "content-type": "application/json", "x-pf-access-code": code },
-        body: JSON.stringify({ kind, images: prepared.map((p) => ({ media_type: "image/jpeg", data: p.base64 })) }),
+        body: JSON.stringify({ kind: batch.kind, images: prepared.map((p) => ({ media_type: "image/jpeg", data: p.base64 })) }),
       });
       result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || `Error ${res.status}`);
     } catch (err) {
-      status.textContent = err.message === "Failed to fetch" ? "No connection. Try again." : err.message;
-      return false;
+      errors.push(err.message === "Failed to fetch" ? "No connection." : err.message);
+      batch.jobs.forEach((j) => failed.add(j));
+      return;
+    } finally {
+      done += batch.jobs.length;
+      progress();
     }
+    const decoded = await decoding;
+    prepared.forEach((p) => p.bitmap?.close?.());
     for (const item of result.items || []) {
-      const photo = batch.length > 1 ? (item.photo || 1) - 1 : 0;
-      const scanned = kind === "boxes" ? decoded[photo]?.[0] : "";
-      const outcome = mergeItem(item, scanned || "", kind);
+      const photo = batch.jobs.length > 1 ? (item.photo || 1) - 1 : 0;
+      const scanned = decoded[photo]?.[0] || "";
+      const outcome = mergeItem(item, scanned, batch.kind);
       outcome === "added" ? added++ : outcome === "updated" ? updated++ : null;
     }
-    problems.push(...(result.unreadable || []).map((u) => u.replace(/photo (\d+)/i, (m, n) => `photo ${start + Number(n)}`)));
+    const number = (n) => jobs.indexOf(batch.jobs[Number(n) - 1]) + 1;
+    problems.push(...(result.unreadable || []).map((u) => u.replace(/photo (\d+)/i, (m, n) => `photo ${number(n)}`)));
     save();
     render();
   }
-  $("progress-bar").style.width = `${((doneBefore + files.length) / total) * 100}%`;
-  totals.added += added; totals.updated += updated; totals.problems.push(...problems);
+
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, batches.length) }, async () => {
+    while (next < batches.length) await run(batches[next++]);
+  }));
+
   status.textContent = [
-    `Done: ${totals.added} added, ${totals.updated} updated.`,
-    totals.problems.length ? `Couldn't read: ${totals.problems.join("; ")}` : "",
+    `Done: ${added} added, ${updated} updated.`,
+    problems.length ? `Couldn't read: ${problems.join("; ")}` : "",
+    failed.size ? `${failed.size} photo${failed.size === 1 ? "" : "s"} not read (${[...new Set(errors)].join(" ")}) — press Read to try again.` : "",
   ].filter(Boolean).join(" ");
-  return true;
+  return failed;
 }
 
 function mergeItem(item, scannedCode, kind) {
@@ -494,28 +519,23 @@ function mergeItem(item, scannedCode, kind) {
   return "added";
 }
 
-/** Downscale to ≤1600px JPEG for the AI (cheaper, faster); keep the bitmap for barcode reading. */
-async function prepareImage(file) {
+/** Downscale to the size the model reads at (1568px on the long side), as JPEG. Box photos
+    keep the full-size bitmap for barcode reading; sheets don't need it. */
+async function prepareImage(file, keepBitmap) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 1568 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (!keepBitmap) bitmap.close?.();
   const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
   const base64 = await new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1]);
     reader.readAsDataURL(blob);
   });
-  return { bitmap, base64 };
-}
-
-async function decodeBarcodes(detector, bitmap) {
-  try {
-    const found = await detector.detect(bitmap);
-    return found.map((b) => b.rawValue).filter((v) => /^\d{8,14}$/.test(v));
-  } catch { return []; }
+  return { bitmap: keepBitmap ? bitmap : null, base64 };
 }
 
 // ---------- Excel download ----------

@@ -17,6 +17,13 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="upload.css">
+  <link rel="preload" href="media/hero.jpg" as="image" fetchpriority="high">
+  <link rel="preload" href="products.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="match.js">
+  <link rel="modulepreload" href="scanner.js">
+  <link rel="modulepreload" href="xlsx.js">
+  <link rel="modulepreload" href="xlsx-write.js">
+  <link rel="modulepreload" href="config.js">
   <script type="module" src="upload.js"></script>
 </head>
 <body class="upload-page">
@@ -26,7 +33,7 @@
   </header>
 
   <section class="hero" aria-hidden="true">
-    <video class="hero-video" id="hero-video" autoplay muted loop playsinline preload="auto" poster="media/hero.jpg" disablepictureinpicture>
+    <video class="hero-video" id="hero-video" muted loop playsinline preload="none" poster="media/hero.jpg" disablepictureinpicture>
       <source src="media/hero-sm.mp4" type="video/mp4" media="(max-width: 700px)">
       <source src="media/hero.mp4" type="video/mp4">
     </video>

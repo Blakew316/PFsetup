@@ -1,7 +1,27 @@
 // Camera barcode scanning. Uses the browser's built-in BarcodeDetector when it exists
 // (Chrome on Android) and the bundled zxing-wasm ponyfill everywhere else (iPhone).
 
-const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code", "data_matrix"];
+// Retail symbologies only: fewer formats means faster scans and no stray reads from QR codes
+// or shipping labels.
+const FORMATS = ["upc_a", "ean_13", "upc_e", "ean_8", "code_128", "itf", "code_39"];
+const RETAIL = new Set(["upc_a", "ean_13", "upc_e", "ean_8"]);
+
+/** GTIN check digit (UPC-A, EAN-8/13, ITF-14). */
+export function gtinValid(digits) {
+  if (!/^\d{8}$|^\d{12,14}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = digits.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += Number(digits[i]) * w;
+  return (10 - (sum % 10)) % 10 === Number(digits[digits.length - 1]);
+}
+
+/** Whether a read can be trusted from a single frame. Symbologies without a check digit
+    (Code 39, short ITF) must be seen twice in a row before they count. */
+function selfChecking(code, format) {
+  if (format === "upc_e") return /^\d{8}$/.test(code);
+  if (RETAIL.has(format)) return gtinValid(code);
+  if (format === "itf") return code.length === 14 && gtinValid(code);
+  return format === "code_128";
+}
 
 export async function createDetector() {
   if ("BarcodeDetector" in window) {
@@ -29,6 +49,61 @@ function loadScript(src) {
   });
 }
 
+const RANK = (f) => (RETAIL.has(f) ? 0 : f === "code_128" ? 1 : 2);
+const plausible = (b) => {
+  const v = b.rawValue?.trim();
+  if (!v) return false;
+  if (RETAIL.has(b.format)) return b.format === "upc_e" ? /^\d{8}$/.test(v) : gtinValid(v);
+  return v.length >= 4;
+};
+
+/** Every distinct trustworthy code in a still photo, best first. Tries the whole picture,
+    then a smaller copy, then overlapping quarters (small barcodes on big boxes), then the
+    picture turned sideways, stopping as soon as something reads. */
+export async function decodeImage(detector, bitmap) {
+  const tries = [() => bitmap, () => scaled(bitmap, 1600), ...tiles(bitmap),
+    () => rotated(bitmap, 1800, 90), () => rotated(bitmap, 1800, 45), () => rotated(bitmap, 1800, -45)];
+  for (const source of tries) {
+    let found = [];
+    try { found = await detector.detect(source()); } catch { continue; }
+    const good = found.filter(plausible).sort((a, b) => RANK(a.format) - RANK(b.format));
+    if (good.length) return [...new Set(good.map((b) => b.rawValue.trim()))];
+  }
+  return [];
+}
+
+function canvas(w, h) {
+  const c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  return [c, c.getContext("2d")];
+}
+function scaled(bitmap, max) {
+  const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const [c, g] = canvas(Math.round(bitmap.width * k), Math.round(bitmap.height * k));
+  g.drawImage(bitmap, 0, 0, c.width, c.height);
+  return c;
+}
+function rotated(bitmap, max, degrees) {
+  const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const w = bitmap.width * k, h = bitmap.height * k, a = (degrees * Math.PI) / 180;
+  const cw = Math.round(Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)));
+  const ch = Math.round(Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a)));
+  const [c, g] = canvas(cw, ch);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch);
+  g.translate(cw / 2, ch / 2); g.rotate(a);
+  g.drawImage(bitmap, -w / 2, -h / 2, w, h);
+  return c;
+}
+function tiles(bitmap) {
+  // 2×2 grid of 60% crops, overlapping so a barcode on a seam is whole in one of them
+  const tw = Math.round(bitmap.width * 0.6), th = Math.round(bitmap.height * 0.6);
+  return [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => () => {
+    const sx = x * (bitmap.width - tw), sy = y * (bitmap.height - th);
+    const [c, g] = canvas(tw, th); // full resolution: these passes are for small barcodes
+    g.drawImage(bitmap, sx, sy, tw, th, 0, 0, tw, th);
+    return c;
+  });
+}
+
 export class Scanner {
   constructor(video, onCode) {
     this.video = video;
@@ -47,10 +122,14 @@ export class Scanner {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       });
     } catch (err) {
       throw Object.assign(new Error(err?.message || "Camera unavailable"), { kind: err?.name === "NotAllowedError" ? "denied" : "camera" });
+    }
+    const track = this.stream.getVideoTracks()[0];
+    if (track?.getCapabilities?.().focusMode?.includes("continuous")) {
+      track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
     }
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => {});
@@ -80,25 +159,51 @@ export class Scanner {
   }
 
   async #loop() {
+    // Alternate between the middle of the picture at full resolution (small or distant
+    // barcodes) and the whole picture (barcodes held off-centre).
+    let tick = 0, pending = { code: "", seen: 0 };
     while (this.running) {
-      if (this.video.readyState >= 2 && document.visibilityState === "visible") {
+      const v = this.video;
+      if (v.readyState >= 2 && document.visibilityState === "visible") {
         try {
-          const found = await this.detector.detect(this.video);
-          const best = found.find((b) => b.rawValue?.trim());
+          const source = tick++ % 2 === 0 ? this.#centre(v) : v;
+          const found = await this.detector.detect(source);
+          const best = found.filter(plausible).sort((a, b) => RANK(a.format) - RANK(b.format))[0];
           if (best) {
             const code = best.rawValue.trim();
-            const now = performance.now();
-            // The same box held in view must not fire again and again.
-            if (code !== this.last.code || now - this.last.at > 3000) {
-              this.last = { code, at: now };
-              this.onCode(code, best.format);
-            } else {
-              this.last.at = now;
-            }
+            // Codes without a check digit must agree on two reads in a row: exact, not a guess.
+            pending = code === pending.code ? { code, seen: pending.seen + 1 } : { code, seen: 1 };
+            if (selfChecking(code, best.format) || pending.seen >= 2) this.#emit(code, best.format);
           }
         } catch { /* a bad frame; keep going */ }
       }
-      await new Promise((r) => setTimeout(r, 140));
+      // next new camera frame, at most ~12 tries a second (battery)
+      await Promise.all([
+        new Promise((r) => (v.requestVideoFrameCallback && this.running ? v.requestVideoFrameCallback(() => r()) : r())),
+        new Promise((r) => setTimeout(r, 80)),
+      ]);
     }
+  }
+
+  #emit(code, format) {
+    const now = performance.now();
+    // The same box held in view must not fire again and again.
+    if (code !== this.last.code || now - this.last.at > 3000) {
+      this.last = { code, at: now };
+      this.onCode(code, format);
+    } else {
+      this.last.at = now;
+    }
+  }
+
+  #centre(v) {
+    const w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h) return v;
+    const cw = Math.round(w * 0.7), ch = Math.round(h * 0.5);
+    this.crop ??= canvas(cw, ch);
+    const [c, g] = this.crop;
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    g.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+    return c;
   }
 }
