@@ -3,21 +3,24 @@ import { CONFIG } from "./config.js";
 import { Relay, newId, roomFromUrl, pollFromUrl } from "./relay.js";
 import { Scanner } from "./scanner.js";
 import { findProduct, nameKey } from "./match.js";
+import { restore, backupSoon } from "./durable.js";
 
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = document.body.dataset.mode === "demo" ? "pf.demo.history" : "pf.history";
+// Settings survive the browser clearing site data: see durable.js.
+const save = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} backupSoon(); };
 const store = {
   get room() { try { return localStorage.getItem("pf.room"); } catch { return null; } },
-  set room(v) { try { v ? localStorage.setItem("pf.room", v) : localStorage.removeItem("pf.room"); } catch {} },
+  set room(v) { save("pf.room", v || null); },
   // "roku" when paired with a TV that is reached through polling
   get kind() { try { return localStorage.getItem("pf.tvkind") || ""; } catch { return ""; } },
-  set kind(v) { try { v ? localStorage.setItem("pf.tvkind", v) : localStorage.removeItem("pf.tvkind"); } catch {} },
+  set kind(v) { save("pf.tvkind", v || null); },
   get tv() { try { return JSON.parse(localStorage.getItem("pf.tv") || "{}"); } catch { return {}; } },
-  set tv(v) { try { localStorage.setItem("pf.tv", JSON.stringify(v)); } catch {} },
+  set tv(v) { save("pf.tv", JSON.stringify(v)); },
   get links() { try { return JSON.parse(localStorage.getItem("pf.links") || "[]"); } catch { return []; } },
-  set links(v) { try { localStorage.setItem("pf.links", JSON.stringify(v)); } catch {} },
+  set links(v) { save("pf.links", JSON.stringify(v)); },
   get history() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } },
-  set history(v) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(v.slice(0, 12))); } catch {} },
+  set history(v) { save(HISTORY_KEY, JSON.stringify(v.slice(0, 12))); },
 };
 
 let relay = null;
@@ -31,69 +34,92 @@ let productWaiters = []; // a scan made while (re)connecting; sent as soon as th
 
 // ---------- boot ----------
 const DEMO = document.body.dataset.mode === "demo";
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 $("version").textContent = `v${CONFIG.version}`;
+if (!DEMO) await restore(); // put back a pairing the browser cleared
 const fromLink = DEMO ? null : roomFromUrl(location.href);
 if (fromLink) {
   store.room = fromLink;
   store.kind = pollFromUrl(location.href) ? "roku" : "";
-  history.replaceState(null, "", location.pathname); // keep the secret out of the address bar
 }
+if (!DEMO) keepPairingInUrl();
 if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (DEMO) startDemo();
 else store.room ? showScanner() : showPairing();
 
 // ---------- pairing ----------
-function showPairing() {
+// Not connected yet: the camera opens right away and looks for the code on the TV screen.
+function showPairing({ cancel = false } = {}) {
   stopAll();
+  view("pair");
   $("open-menu").hidden = true;
-  $("view-scan").hidden = true;
-  $("view-pair").hidden = false;
+  $("pair-cancel").hidden = !cancel;
+  $("pair-form").hidden = true;
+  $("pair-paste").hidden = false;
+  startCamera(onPairCode, { hold: 1200, aim: false });
 }
 
+function onPairCode(code) {
+  const room = roomFromUrl(code);
+  if (room) { pairWith(room, pollFromUrl(code)); return true; }
+  toast("That's a product. Scan the code on the TV screen.");
+  return false;
+}
+
+$("pair-paste").addEventListener("click", () => {
+  $("pair-form").hidden = false;
+  $("pair-paste").hidden = true;
+  $("pair-input").focus();
+});
+$("pair-cancel").addEventListener("click", () => showScanner());
 $("pair-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const room = roomFromUrl($("pair-input").value);
-  if (!room) return toast("That isn't a PF Fireworks pairing link.");
+  if (!room) return toast("That isn't a PF Fireworks TV link.");
   pairWith(room, pollFromUrl($("pair-input").value));
-});
-
-$("pair-scan").addEventListener("click", () => {
-  // Reuse the scanner view in "pairing" mode: the first QR with a pairing link wins.
-  $("view-pair").hidden = true;
-  $("view-scan").hidden = false;
-  setResult("waiting", "Pairing", "Point the camera at the code on the TV", "");
-  startCamera((code) => {
-    const room = roomFromUrl(code);
-    if (room) { pairWith(room, pollFromUrl(code)); return true; }
-    toast("That's a product barcode. Scan the pairing code on the TV first.");
-    return false;
-  });
 });
 
 function pairWith(room, poll = false) {
   store.room = room;
   store.kind = poll ? "roku" : "";
   store.tv = {};
+  lastHelloAt = 0;
+  keepPairingInUrl();
   buzz([20, 40, 20]);
   showScanner();
-  toast("Paired with the TV");
+  toast("Connected to the TV");
+}
+
+/** iPhone gives a Home Screen app its own storage, so a pairing made in Safari would be
+    lost on "Add to Home Screen". The app starts from the page's address (the manifest has
+    no start_url on purpose), so in Safari the pairing rides along in the address. */
+function keepPairingInUrl() {
+  const want = IOS && !STANDALONE && store.room ? `#pair=${store.room}${store.kind === "roku" ? "&tv=roku" : ""}` : "";
+  if (location.hash !== want) history.replaceState(null, "", location.pathname + location.search + want);
 }
 
 $("unpair").addEventListener("click", () => {
   store.room = null;
   store.kind = "";
   store.tv = {};
+  keepPairingInUrl();
   $("menu-sheet").close();
   showPairing();
-  toast("Unpaired");
+  toast("Disconnected");
 });
+$("connect-tv").addEventListener("click", () => {
+  $("menu-sheet").close();
+  showPairing({ cancel: true });
+});
+
+function view(name) { document.body.dataset.view = name; }
 
 // ---------- scanning ----------
 function showScanner() {
-  $("view-pair").hidden = true;
-  $("view-scan").hidden = false;
+  view("scan");
   $("open-menu").hidden = false;
-  setResult("ready", "Ready", "Point the camera at a barcode", "");
+  setResult("ready", "Ready", "Point at a barcode", "");
   renderHistory();
   connect();
   startCamera((code) => { sendScan(code); return false; });
@@ -117,7 +143,7 @@ setInterval(() => { if (relay?.state === "online" && document.visibilityState ==
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     relay?.send("ping", {});
-    const scanning = !$("view-scan").hidden && (DEMO ? $("tv").hidden : store.room);
+    const scanning = DEMO ? $("tv").hidden : (document.body.dataset.view === "pair" || store.room);
     if (scanning) scanner?.start().catch(() => {});
   }
   else scanner?.stop();
@@ -144,7 +170,6 @@ function onMessage({ event, payload }) {
     if (payload.found) {
       setResult("playing", "Playing on TV", payload.name, [payload.brand, payload.category].filter(Boolean).join(" · ") || entry.code);
       remember(entry.code, payload.name, true);
-      buzz(25);
     } else if (payload.reason === "no-drive") {
       setResult("missing", "No drive in the TV", entry.code, "Plug the PF Fireworks drive into the TV box.");
     } else {
@@ -175,8 +200,7 @@ function sendScan(code) {
     setResult("waiting", "Connecting…", clean, "");
     return;
   }
-  flashHit();
-  setResult("waiting", "Sending…", clean, "");
+  setResult("waiting", "Sending to the TV", clean, "");
   const timer = setTimeout(() => {
     pending.delete(id);
     setResult("missing", "TV not responding", clean, "Make sure the TV is on and showing PF Fireworks.");
@@ -196,12 +220,12 @@ function grabFrame() {
   return c.toDataURL("image/jpeg", 0.85).split(",")[1];
 }
 
-async function startCamera(onCode) {
+async function startCamera(onCode, { hold = 2000, aim = true } = {}) {
   scanner?.stop();
   scanner = new Scanner($("video"), (code) => {
     const done = onCode(code);
     if (done) scanner.stop();
-  });
+  }, { aim: aim ? $("aim") : null, hold, onHold: showHold });
   $("camera-msg").hidden = true;
   try {
     await scanner.start();
@@ -216,7 +240,10 @@ async function startCamera(onCode) {
     $("camera-msg").hidden = false;
   }
 }
-$("camera-retry").addEventListener("click", () => startCamera((c) => { sendScan(c); return false; }));
+$("camera-retry").addEventListener("click", () => {
+  if (document.body.dataset.view === "pair") startCamera(onPairCode, { hold: 1200, aim: false });
+  else startCamera((c) => { sendScan(c); return false; });
+});
 $("torch").addEventListener("click", async () => {
   const on = await scanner?.toggleTorch();
   $("torch").setAttribute("aria-pressed", String(Boolean(on)));
@@ -238,8 +265,9 @@ function openMenu() {
   $("menu-store").textContent = tv.store || "Store TV";
   $("menu-detail").textContent = tvOnline()
     ? `Connected · ${Number(tv.demos || 0).toLocaleString()} demos`
-    : "Not connected";
-  $("install-hint").hidden = window.matchMedia("(display-mode: standalone)").matches;
+    : relay?.state === "offline" ? "No internet connection" : "Waiting for the TV";
+  $("menu-dot").dataset.state = tvState();
+  $("install-hint").hidden = STANDALONE;
   $("menu-code").value = localStorage.getItem(CODE_KEY) || "";
   const links = store.links.length;
   $("export-links").hidden = links === 0;
@@ -254,8 +282,15 @@ $("install-hint").addEventListener("click", () => {
 // ---------- rendering ----------
 function tvOnline() { return relay?.state === "online" && Date.now() - lastHelloAt < 50000; }
 
+function tvState() {
+  return relay?.state === "offline" ? "off" : tvOnline() ? "on" : "wait";
+}
+
 function renderStatus() {
   if (DEMO) return;
+  const state = tvState();
+  $("open-menu").dataset.state = state;
+  $("tv-pill-text").textContent = state === "on" ? (store.tv.store || "TV connected") : state === "off" ? "Offline" : "Waiting for TV";
   // Connection problems are shown in place of the idle hint; nothing is shown when all is well.
   const r = $("result");
   if (r.dataset.kind !== "ready") return;
@@ -302,11 +337,19 @@ function renderHistory() {
 }
 
 
-function flashHit() {
+// A read: the frame turns green, a spark bursts, and a bar runs down while the scanner waits.
+let holdTimer;
+function showHold(ms) {
   const v = $("viewfinder");
+  v.style.setProperty("--hold", `${ms}ms`);
+  v.classList.remove("hit");
+  void v.offsetWidth; // restart the animations
   v.classList.add("hit");
-  setTimeout(() => v.classList.remove("hit"), 700);
+  buzz(18);
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => v.classList.remove("hit"), ms);
 }
+function flashHit() { showHold(1200); }
 
 let toastTimer;
 function toast(text) {
@@ -334,9 +377,8 @@ let demoNext = 0;
 async function startDemo() {
   const { DEMO_PRODUCTS } = await import("./demo-catalog.js");
   demoCatalog = DEMO_PRODUCTS;
-  $("view-pair").hidden = true;
-  $("view-scan").hidden = false;
-  setResult("ready", "Ready", "Point the camera at a barcode", "");
+  view("scan");
+  setResult("ready", "Ready", "Point at a barcode", "");
   renderHistory();
   startCamera((code) => { if (!$("tv").hidden) return false; sendScan(code); return false; });
 }
@@ -351,8 +393,6 @@ function demoScan(code) {
   let product = demoCatalog.find((p) => demoKey(p.code) === demoKey(code));
   const sample = !product;
   if (sample) product = demoCatalog[demoNext++ % demoCatalog.length];
-  flashHit();
-  buzz(25);
   setResult("playing", sample ? "Sample demo" : "Playing", product.name,
     [product.brand, product.category].filter(Boolean).join(" · "));
   remember(code, product.name, true);
@@ -393,7 +433,7 @@ if (DEMO) {
 function closeTv() {
   $("tv").hidden = true;
   $("tv-frame").src = "about:blank";
-  setResult("ready", "Ready", "Point the camera at a barcode", "");
+  setResult("ready", "Ready", "Point at a barcode", "");
   startCamera((code) => { if (!$("tv").hidden) return false; sendScan(code); return false; });
 }
 
@@ -512,4 +552,4 @@ async function autoIdentify(code, frame) {
   }
 }
 
-$("menu-code").addEventListener("change", () => { try { localStorage.setItem(CODE_KEY, $("menu-code").value.trim()); } catch {} });
+$("menu-code").addEventListener("change", () => save(CODE_KEY, $("menu-code").value.trim()));

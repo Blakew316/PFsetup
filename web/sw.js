@@ -1,7 +1,7 @@
 // Offline shell for the PF Fireworks scanner. Bump VERSION on every deploy that changes these files.
-const VERSION = "pf-scanner-v17";
+const VERSION = "pf-scanner-v18";
 const SHELL = [
-  "./", "index.html", "styles.css", "app.js", "relay.js", "scanner.js", "config.js", "match.js", "manifest.webmanifest",
+  "./", "index.html", "styles.css", "app.css", "app.js", "durable.js", "relay.js", "scanner.js", "config.js", "match.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png",
   "vendor/barcode-detector.js", "vendor/zxing_reader.wasm",
 ];
@@ -12,7 +12,8 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    // "pf-state" holds the phone's saved settings (durable.js), never an old app version
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== "pf-state").map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

@@ -7,82 +7,90 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PF Fireworks Scanner</title>
   <meta name="description" content="Scan a product with your phone and its demo plays on the store TV.">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#07080f">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PF Scanner">
   <meta name="robots" content="noindex">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="app.css">
   <script type="module" src="app.js"></script>
 </head>
-<body>
-  <header class="nav">
+<body class="app" data-view="pair">
+  <div class="sky" aria-hidden="true"></div>
+  <header class="bar">
+    <img class="bar-icon" src="icons/icon-192.png" alt="" width="28" height="28">
     <span class="brand">PF Fireworks</span>
-    <nav class="nav-links">
-      <a href="upload" id="nav-upload">Upload</a>
-      <button type="button" id="open-menu" hidden>Settings</button>
-    </nav>
+    <button type="button" class="tv-pill" id="open-menu" data-state="off" hidden>
+      <span class="dot" aria-hidden="true"></span><span id="tv-pill-text">TV</span>
+    </button>
+    <a href="upload" id="nav-upload" class="bar-link">Upload</a>
   </header>
 
-  <!-- Not paired yet -->
-  <main id="view-pair" class="view" hidden>
-    <h1>Pair with your TV</h1>
-    <p class="sub">Use this phone to scan products. Each demo plays on the store TV.</p>
-    <ol class="steps">
-      <li>On the TV remote, press OK.</li>
-      <li>Choose Phone scanner.</li>
-      <li>Scan the code that appears on the TV.</li>
-    </ol>
-    <button class="btn primary block" id="pair-scan" type="button">Scan pairing code</button>
-    <form class="inline-form" id="pair-form">
-      <label for="pair-input" class="label">Or paste the pairing link</label>
-      <div class="input-row">
-        <input id="pair-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…#pair=…">
-        <button class="btn" type="submit">Pair</button>
-      </div>
-    </form>
-  </main>
+  <main class="view" id="view">
+    <!-- Not connected: the camera is already looking for the TV's code -->
+    <section class="pair-head" id="view-pair">
+      <h1>Connect to the TV</h1>
+      <p class="sub">Scan the code in the corner of the TV screen.</p>
+    </section>
 
-  <!-- Scanner -->
-  <main id="view-scan" class="view" hidden>
     <div class="viewfinder" id="viewfinder">
       <video id="video" playsinline muted autoplay></video>
-      <div class="frame" aria-hidden="true"></div>
+      <div class="frame" id="aim" aria-hidden="true">
+        <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+        <span class="sweep"></span>
+        <span class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        <span class="hold"></span>
+      </div>
+      <div class="burst" aria-hidden="true"></div>
       <div class="camera-msg" id="camera-msg" hidden>
         <p id="camera-msg-text"></p>
-        <button class="btn" id="camera-retry" type="button">Try again</button>
+        <button class="btn small tinted" id="camera-retry" type="button">Try again</button>
       </div>
       <button class="torch" id="torch" type="button" hidden aria-label="Flashlight" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l-1.5 6H17l-7 14 1.5-9H8z"/></svg>
       </button>
     </div>
 
-    <section class="result" id="result" aria-live="polite">
-      <p class="result-state" id="result-eyebrow">Ready</p>
-      <h2 id="result-title">Point the camera at a barcode</h2>
-      <p class="result-meta" id="result-meta"></p>
-      <button class="btn block link-btn" id="link-btn" type="button" hidden>Link to a product</button>
-    </section>
+    <form class="paste" id="pair-form" hidden>
+      <input id="pair-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste the TV link" aria-label="TV link">
+      <button class="btn small tinted" type="submit">Connect</button>
+    </form>
+    <div class="actions pair-only">
+      <button class="btn small ghost" id="pair-paste" type="button">Paste link instead</button>
+      <button class="btn small ghost" id="pair-cancel" type="button" hidden>Cancel</button>
+    </div>
 
-    <button class="btn block" id="type-code" type="button">Enter a code</button>
+    <div id="view-scan" class="scan-only">
+      <section class="result" id="result" aria-live="polite" data-kind="ready">
+        <p class="result-state"><span class="chip" id="result-eyebrow">Ready</span></p>
+        <h2 id="result-title">Point at a barcode</h2>
+        <p class="result-meta" id="result-meta"></p>
+        <button class="btn small tinted link-btn" id="link-btn" type="button" hidden>Link to a product</button>
+      </section>
 
-    <section class="group" id="history-wrap" hidden>
-      <h3 class="group-title">Recent</h3>
-      <ul class="list" id="history"></ul>
-    </section>
+      <div class="actions">
+        <button class="btn small tinted" id="type-code" type="button">Type a code</button>
+      </div>
+
+      <section class="group" id="history-wrap" hidden>
+        <h3 class="group-title">Recent</h3>
+        <ul class="list" id="history"></ul>
+      </section>
+    </div>
   </main>
 
   <dialog class="sheet" id="code-sheet">
     <form method="dialog" id="code-form">
-      <h3>Enter a code</h3>
-      <input id="code-input" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="UPC or SKU" aria-label="UPC or SKU" required>
+      <h3>Type a code</h3>
+      <input id="code-input" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="UPC or item number" aria-label="UPC or item number" required>
       <div class="sheet-actions">
-        <button class="btn" value="cancel" formnovalidate type="submit">Cancel</button>
-        <button class="btn primary" value="send" type="submit">Play</button>
+        <button class="btn small ghost" value="cancel" formnovalidate type="submit">Cancel</button>
+        <button class="btn small primary" value="send" type="submit">Play</button>
       </div>
     </form>
   </dialog>
@@ -93,21 +101,26 @@
       <p class="sheet-sub" id="link-code"></p>
       <input id="link-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search products on the TV" aria-label="Search products">
       <ul class="list pick" id="link-results"></ul>
-      <button class="btn" value="cancel" formnovalidate type="submit">Cancel</button>
+      <button class="btn small ghost" value="cancel" formnovalidate type="submit">Cancel</button>
     </form>
   </dialog>
 
   <dialog class="sheet" id="menu-sheet">
     <form method="dialog">
-      <h3 id="menu-store">Store TV</h3>
-      <p class="sheet-sub" id="menu-detail"></p>
-      <label class="field"><span class="label">Access code (identifies new boxes automatically)</span>
-        <input id="menu-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX"></label>
+      <div class="tv-card">
+        <span class="dot" id="menu-dot" aria-hidden="true"></span>
+        <div><h3 id="menu-store">Store TV</h3><p class="sheet-sub" id="menu-detail"></p></div>
+      </div>
       <div class="sheet-stack">
-        <button class="btn" id="install-hint" type="button" hidden>Add to Home Screen</button>
-        <button class="btn" id="export-links" type="button" hidden>Export linked barcodes</button>
-        <button class="btn danger" id="unpair" type="button">Unpair this phone</button>
-        <button class="btn" value="close" type="submit">Done</button>
+        <button class="btn small tinted" id="connect-tv" type="button">Connect a different TV</button>
+        <button class="btn small tinted" id="install-hint" type="button" hidden>Add to Home Screen</button>
+        <button class="btn small ghost" id="export-links" type="button" hidden>Export linked barcodes</button>
+      </div>
+      <label class="field"><span class="label">Access code</span>
+        <input id="menu-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX"></label>
+      <div class="sheet-actions">
+        <button class="btn small danger" id="unpair" type="button">Disconnect</button>
+        <button class="btn small primary" value="close" type="submit">Done</button>
       </div>
       <p class="fine">PF Fireworks · Processor Freedom · <span id="version"></span></p>
     </form>

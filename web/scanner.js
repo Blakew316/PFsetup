@@ -105,13 +105,19 @@ function tiles(bitmap) {
 }
 
 export class Scanner {
-  constructor(video, onCode) {
+  /** `aim`: the on-screen box; only what is inside it is read, so other barcodes in view are ignored.
+      `hold`: after a read, wait this long before reading anything else (one beep per box, not a burst). */
+  constructor(video, onCode, { aim = null, hold = 2000, onHold = null } = {}) {
     this.video = video;
     this.onCode = onCode;
+    this.aim = aim;
+    this.hold = hold;
+    this.onHold = onHold;
     this.stream = null;
     this.detector = null;
     this.running = false;
     this.last = { code: "", at: 0 };
+    this.holdUntil = 0;
     this.torchOn = false;
   }
 
@@ -145,6 +151,9 @@ export class Scanner {
     this.torchOn = false;
   }
 
+  /** Stop reading for `ms` (e.g. while a result is on screen). */
+  pause(ms) { this.holdUntil = Math.max(this.holdUntil, performance.now() + ms); }
+
   get canTorch() {
     const track = this.stream?.getVideoTracks()[0];
     return Boolean(track?.getCapabilities?.().torch);
@@ -159,21 +168,25 @@ export class Scanner {
   }
 
   async #loop() {
-    // Alternate between the middle of the picture at full resolution (small or distant
-    // barcodes) and the whole picture (barcodes held off-centre).
-    let tick = 0, pending = { code: "", seen: 0 };
+    let pending = { code: "", seen: 0 };
     while (this.running) {
       const v = this.video;
-      if (v.readyState >= 2 && document.visibilityState === "visible") {
+      const now = performance.now();
+      if (now >= this.holdUntil && v.readyState >= 2 && document.visibilityState === "visible") {
         try {
-          const source = tick++ % 2 === 0 ? this.#centre(v) : v;
-          const found = await this.detector.detect(source);
+          const found = await this.detector.detect(this.#aimed(v));
           const best = found.filter(plausible).sort((a, b) => RANK(a.format) - RANK(b.format))[0];
           if (best) {
             const code = best.rawValue.trim();
-            // Codes without a check digit must agree on two reads in a row: exact, not a guess.
+            // The same code on two frames in a row: the box is being held there on purpose,
+            // not swept past. Codes without a check digit get one more frame.
             pending = code === pending.code ? { code, seen: pending.seen + 1 } : { code, seen: 1 };
-            if (selfChecking(code, best.format) || pending.seen >= 2) this.#emit(code, best.format);
+            if (pending.seen >= (selfChecking(code, best.format) ? 2 : 3)) {
+              pending = { code: "", seen: 0 };
+              this.#emit(code, best.format);
+            }
+          } else {
+            pending = { code: "", seen: 0 };
           }
         } catch { /* a bad frame; keep going */ }
       }
@@ -187,23 +200,39 @@ export class Scanner {
 
   #emit(code, format) {
     const now = performance.now();
-    // The same box held in view must not fire again and again.
-    if (code !== this.last.code || now - this.last.at > 3000) {
-      this.last = { code, at: now };
-      this.onCode(code, format);
-    } else {
+    // The same box still in view after the hold must not fire again.
+    if (code === this.last.code && now - this.last.at < 6000) {
       this.last.at = now;
+      return;
     }
+    this.last = { code, at: now };
+    this.holdUntil = now + this.hold;
+    this.onHold?.(this.hold);
+    this.onCode(code, format);
   }
 
-  #centre(v) {
-    const w = v.videoWidth, h = v.videoHeight;
-    if (!w || !h) return v;
-    const cw = Math.round(w * 0.7), ch = Math.round(h * 0.5);
+  /** The part of the camera picture behind the on-screen box (plus a margin), at full resolution. */
+  #aimed(v) {
+    const vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh || !this.aim) return v; // no box on screen: read the whole picture
+    let sx = vw * 0.15, sy = vh * 0.25, sw = vw * 0.7, sh = vh * 0.5;
+    const box = this.aim?.getBoundingClientRect?.(), view = v.getBoundingClientRect();
+    if (box && box.width && view.width) {
+      // the video is drawn with object-fit: cover
+      const k = Math.max(view.width / vw, view.height / vh);
+      const ox = (view.width - vw * k) / 2, oy = (view.height - vh * k) / 2;
+      const padX = box.width * 0.12, padY = box.height * 0.25;
+      sx = Math.max(0, (box.left - view.left - padX - ox) / k);
+      sy = Math.max(0, (box.top - view.top - padY - oy) / k);
+      sw = Math.min(vw - sx, (box.width + 2 * padX) / k);
+      sh = Math.min(vh - sy, (box.height + 2 * padY) / k);
+    }
+    const cw = Math.round(sw), ch = Math.round(sh);
+    if (cw < 40 || ch < 40) return v;
     this.crop ??= canvas(cw, ch);
     const [c, g] = this.crop;
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
-    g.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+    g.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch);
     return c;
   }
 }

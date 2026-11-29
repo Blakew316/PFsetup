@@ -2,7 +2,7 @@
   "name": "PF Fireworks Scanner",
   "short_name": "PF Scanner",
   "description": "Scan a product with your phone and its demo plays on the store TV.",
-  "start_url": "./",
+  "id": "pf-scanner",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

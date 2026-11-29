@@ -25,7 +25,7 @@ sub init()
     qrBase = "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-pairing-qr?room=" + m.room
     m.qr.uri = qrBase + "&size=384"
     m.top.findNode("bigQr").uri = qrBase + "&size=1024"
-    m.qr.visible = not m.paired
+    m.qr.visible = true ' always on screen: any phone, any time, one scan
 
     m.library = invalid
     m.byKey = {}
@@ -210,7 +210,7 @@ sub showIdle()
     hasDrive = m.library <> invalid
     m.welcome.visible = hasDrive
     m.noDrive.visible = not hasDrive
-    m.qr.visible = not m.paired
+    m.qr.visible = true
 end sub
 
 sub showNotice(text as String)
@@ -240,7 +240,6 @@ sub markPaired()
     m.paired = true
     m.reg.Write("paired", "1")
     m.reg.Flush()
-    m.qr.visible = false
     m.pairPanel.visible = false
 end sub
 

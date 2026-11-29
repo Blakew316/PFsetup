@@ -27,7 +27,7 @@ curl --user rokudev:<password> --digest -F "mysubmit=Install" -F "archive=@PF-Fi
 2. Scan the QR code in the bottom-right corner with the store phone's camera and open the link.
 3. Scan a product with the phone. Its demo plays on the TV.
 
-Remote: **OK** shows the large pairing code (to pair another phone), **Back** stops a demo.
+The small pairing code stays in the bottom-right corner; open the phone app and point it at the code. Remote: **OK** shows the code larger, **Back** stops a demo.
 
 Test a scan without a phone (from a computer on the same Wi-Fi):
 

@@ -57,8 +57,9 @@ fun IdleScreen(state: UiState, animate: Boolean = true) {
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(state.store.name, style = Type.Heading)
-                // Staff pairing code, on its own, until a phone has paired once.
-                if (state.pairing.available && !state.pairing.paired && state.pairing.url.isNotEmpty()) {
+                // Staff pairing code, always: any phone can connect with one scan, any time
+                // (a phone that lost its storage, a second phone, the installed app).
+                if (state.pairing.available && state.pairing.url.isNotEmpty()) {
                     PairingCard(state.pairing)
                 }
             }
