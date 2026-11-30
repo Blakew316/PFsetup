@@ -262,3 +262,29 @@ revoke all on function public.pf_inventory_import(jsonb, text) from public, anon
 revoke all on function public.pf_inventory_prune(text) from public, anon, authenticated;
 grant execute on function public.pf_inventory_import(jsonb, text) to service_role;
 grant execute on function public.pf_inventory_prune(text) to service_role;
+
+-- A CPU-limited database cancels one big delete, so the cleanup removes at most 1,000 stale rows a call and the
+-- import tooling repeats it until a call removes nothing (applied as migration pf_inventory_prune_in_batches).
+create index if not exists pf_inventory_by_batch on public.pf_inventory (import_batch);
+
+create or replace function public.pf_inventory_prune(p_batch text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare fresh int; untouched int; n int;
+begin
+  if coalesce(p_batch, '') = '' then raise exception 'batch required'; end if;
+  select count(*) into fresh from public.pf_inventory where import_batch = p_batch;
+  select count(*) into untouched from public.pf_inventory
+    where origin = 'master' and edited_at is null and deleted_at is null;
+  if fresh < 1000 or fresh < 0.6 * untouched then
+    raise exception 'batch % brought % of % master rows; not pruning', p_batch, fresh, untouched;
+  end if;
+  delete from public.pf_inventory where id in (
+    select id from public.pf_inventory
+    where origin = 'master' and edited_at is null and deleted_at is null and import_batch is distinct from p_batch
+    limit 1000);
+  get diagnostics n = row_count;
+  return jsonb_build_object('pruned', n, 'kept', fresh);
+end $$;
+
+revoke all on function public.pf_inventory_prune(text) from public, anon, authenticated;
+grant execute on function public.pf_inventory_prune(text) to service_role;
