@@ -5,7 +5,9 @@
 //   add_merchant {store, email, tv, brand} -> new store + a 6-digit code, emailed with that TV's install steps
 //   new_code {merchant_id, tv, brand}      -> another code for an existing store (e.g. a second TV), emailed
 //   list                                   -> stores with their TVs
-//   set_merchant {merchant_id, disabled}  /  set_device {device_id, disabled}
+//   edit_merchant {merchant_id, store, email, tv, brand} -> change a store's name, email or TV
+//   set_merchant {merchant_id | merchant_ids, disabled}  /  set_device {device_id, disabled}
+//   delete_merchants {ids}                 -> remove stores; their TVs and codes go with them
 //   inventory_stats; inventory_list {q, market, type, has, sort, dir, per, page, export?}; inventory_get {id};
 //   inventory_save {id?, item}; inventory_delete {ids}; inventory_restore {ids}
 //   (the private product inventory, pf_inventory; deleting hides an item and Undo brings it back)
@@ -387,12 +389,39 @@ Deno.serve(async (req) => {
       if (error) return reply(500, { error: error.message });
       return reply(200, { merchants: data, email_ready: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM")) });
     }
+    if (b.action === "edit_merchant") {
+      const id = String(b.merchant_id ?? "");
+      if (!UUID.test(id)) return reply(404, { error: "No such store" });
+      const store = String(b.store ?? "").trim().slice(0, 80), email = String(b.email ?? "").trim().toLowerCase();
+      const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : "";
+      const brand = String(b.brand ?? "").replace(/[^a-z0-9-]/g, "").slice(0, 40);
+      if (!store) return reply(400, { error: "Store name is required" });
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "That email address doesn't look right" });
+      if (!tv) return reply(400, { error: "Choose the store's TV type" });
+      const { data, error } = await db.from("pf_merchants").update({ store_name: store, email, tv_type: tv, tv_brand: brand })
+        .eq("id", id).select().maybeSingle();
+      if (error) return reply(400, { error: error.message });
+      return data ? reply(200, { merchant: data }) : reply(404, { error: "No such store" });
+    }
     if (b.action === "set_merchant") {
-      const { error } = await db.from("pf_merchants").update({ disabled: Boolean(b.disabled) }).eq("id", String(b.merchant_id ?? ""));
+      // one store (merchant_id) or several (merchant_ids, from the bulk selection)
+      const ids = [...new Set((Array.isArray(b.merchant_ids) ? b.merchant_ids : [b.merchant_id]).map((x: unknown) => String(x ?? "")))]
+        .filter((x) => UUID.test(x));
+      if (!ids.length) return reply(400, { error: "Pick at least one store" });
+      if (ids.length > 100) return reply(400, { error: "At most 100 stores at a time" });
+      const { error } = await db.from("pf_merchants").update({ disabled: Boolean(b.disabled) }).in("id", ids);
       if (!b.disabled || error) return reply(error ? 400 : 200, error ? { error: error.message } : { ok: true });
       // switching a store off also cancels its unused codes
-      await db.from("pf_activation_codes").update({ used_at: new Date().toISOString() }).eq("merchant_id", String(b.merchant_id)).is("used_at", null);
+      await db.from("pf_activation_codes").update({ used_at: new Date().toISOString() }).in("merchant_id", ids).is("used_at", null);
       return reply(200, { ok: true });
+    }
+    if (b.action === "delete_merchants") {
+      // Permanent: the stores' TVs and codes are deleted with them (foreign keys cascade), so those TVs stop working.
+      const ids = [...new Set((Array.isArray(b.ids) ? b.ids : [b.id]).map((x: unknown) => String(x ?? "")))].filter((x) => UUID.test(x));
+      if (!ids.length) return reply(400, { error: "Pick at least one store" });
+      if (ids.length > 100) return reply(400, { error: "At most 100 stores at a time" });
+      const { data, error } = await db.from("pf_merchants").delete().in("id", ids).select("id");
+      return error ? reply(400, { error: error.message }) : reply(200, { ok: true, count: data?.length ?? 0 });
     }
     if (b.action === "set_device") {
       const { error } = await db.from("pf_devices").update({ disabled: Boolean(b.disabled) }).eq("id", String(b.device_id ?? ""));

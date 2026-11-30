@@ -259,10 +259,11 @@ async function closeSheet(force = false) {
   setTimeout(done, 180);
 }
 
+/** Closes every sheet and alert at once, without asking (logging out). */
 function closeSheetNow() {
-  if (sheet.open) sheet.close();
-  if ($("alert").open) $("alert").close();
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
   editing = null;
+  storeEditing = null;
 }
 
 // ---------- start ----------

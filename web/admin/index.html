@@ -135,6 +135,9 @@
         <section class="group">
           <h2 class="group-title">Stores</h2>
           <div class="glass panel">
+            <div class="list-head" id="stores-head" hidden>
+              <label class="check-all"><input type="checkbox" id="m-all"><span>Select all</span></label>
+            </div>
             <ul id="stores" class="stores"></ul>
           </div>
         </section>
@@ -229,6 +232,13 @@
   <button type="button" class="btn danger" id="sel-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg><span>Delete</span></button>
   <button type="button" class="btn plain" id="sel-clear">Done</button>
 </div>
+<div class="selbar frost" id="m-selbar" role="region" aria-label="Selected stores" hidden>
+  <span class="sel-count" id="m-sel-count"></span>
+  <button type="button" class="btn" id="m-sel-off">Switch off</button>
+  <button type="button" class="btn" id="m-sel-on">Switch on</button>
+  <button type="button" class="btn danger" id="m-sel-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg><span>Delete</span></button>
+  <button type="button" class="btn plain" id="m-sel-clear">Done</button>
+</div>
 <div class="toast frost" id="toast" role="status" aria-live="polite" hidden>
   <span id="toast-text"></span>
   <button type="button" class="toast-action" id="toast-action" hidden></button>
@@ -249,6 +259,47 @@
       <div class="danger-zone" id="item-danger">
         <button type="button" class="btn danger wide" id="item-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg><span>Delete item</span></button>
         <p class="note">Deleted items stay out of the inventory, even when the master file is imported again.</p>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Store editor: the same kind of sheet. Text fields save with Save; the buttons below them act at once. -->
+<dialog class="sheet" id="m-sheet" aria-labelledby="m-title">
+  <form id="m-form" novalidate>
+    <header class="sheet-head">
+      <button type="button" class="btn plain" id="m-cancel">Cancel</button>
+      <h2 id="m-title">Edit store</h2>
+      <button type="submit" class="btn primary" id="m-save">Save</button>
+    </header>
+    <div class="sheet-scroll" id="m-scroll">
+      <div id="m-hero"></div>
+      <p class="error sheet-error" id="m-error" role="alert"></p>
+      <section class="fgroup">
+        <h3 class="fgroup-head">Store</h3>
+        <div class="rows">
+          <div class="row"><label class="row-label" for="m-name">Store name</label><input id="m-name" name="store" maxlength="80" autocomplete="off" spellcheck="false"></div>
+          <div class="row"><label class="row-label" for="m-email">Merchant email</label><input id="m-email" name="email" type="email" maxlength="254" autocomplete="off" spellcheck="false"></div>
+          <div class="row"><label class="row-label" for="m-tv">TV</label><select id="m-tv" name="brand"></select></div>
+        </div>
+      </section>
+      <section class="fgroup">
+        <h3 class="fgroup-head">TVs</h3>
+        <div class="rows" id="m-tvs"></div>
+        <p class="fgroup-note">A TV that is switched off stops showing demos until it is switched back on.</p>
+      </section>
+      <section class="fgroup">
+        <h3 class="fgroup-head">Activation code</h3>
+        <div class="rows">
+          <div class="row row-action"><span class="row-label">New code</span><span class="row-text">Emailed with the install steps</span>
+            <button type="button" class="btn primary small" id="m-code">Send</button></div>
+        </div>
+        <div class="issued" id="m-issued" hidden></div>
+      </section>
+      <div class="danger-zone">
+        <button type="button" class="btn wide" id="m-toggle">Switch off store</button>
+        <button type="button" class="btn danger wide" id="m-delete"><svg aria-hidden="true"><use href="#i-trash"/></svg><span>Delete store</span></button>
+        <p class="note">Deleting removes the store, its TVs and its codes for good.</p>
       </div>
     </div>
   </form>

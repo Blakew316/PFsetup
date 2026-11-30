@@ -88,6 +88,8 @@ async function call(action, body = {}, retried = false) {
 function showLogin(message = "") {
   closeSheetNow();
   hideSelbar();
+  storeSelection.clear();
+  hideStoreSelbar();
   hideToast();
   resetInventory();
   $("shell").hidden = true;
@@ -176,8 +178,8 @@ function setView(next, history = "none") {
     window.history[history === "push" ? "pushState" : "replaceState"](null, "", "#" + view);
   }
   document.title = (view === "inventory" ? "Inventory" : "Merchants") + " · PF Fireworks Admin";
-  if (view === "inventory") showInventory();
-  else hideSelbar();
+  if (view === "inventory") { hideStoreSelbar(); showInventory(); }
+  else { hideSelbar(); syncStoreSelection(); }
 }
 
 for (const tab of document.querySelectorAll(".tile")) {

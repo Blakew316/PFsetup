@@ -406,7 +406,7 @@ function syncSelection() {
 
 function hideSelbar() {
   $("selbar").hidden = true;
-  document.body.classList.remove("has-selbar");
+  document.body.classList.toggle("has-selbar", !$("m-selbar").hidden);
 }
 
 $("sel-clear").addEventListener("click", () => { selected.clear(); anchorIndex = null; syncSelection(); });
