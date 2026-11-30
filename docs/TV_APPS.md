@@ -32,6 +32,9 @@ Any smart TV's web browser can also run it with no install: **https://blakew316.
 2. Install the free **Downloader** app (by AFTVnews) on the TV.
 3. *Settings › Apps › Security & restrictions › Unknown sources*: allow **Downloader**.
 4. In Downloader, enter `https://blakew316.github.io/PFsetup/downloads/pf-fireworks-android-tv.apk` › **Install**.
+   Merchants' activation emails give a Downloader code instead of this address (`DOWNLOADER_CODE` in
+   `supabase/functions/pf-admin/index.ts`, or the `PF_DOWNLOADER_CODE` secret). It is the placeholder `000000`
+   until the real code is registered at aftv.news.
 
 From a computer instead (after turning on *USB/Network debugging* in developer options):
 ```bash

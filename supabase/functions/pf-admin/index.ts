@@ -20,6 +20,12 @@ const CORS = { "Access-Control-Allow-Origin": "https://blakew316.github.io", "Ac
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const CODE_DAYS = 7;
 const DOWNLOADS = "https://blakew316.github.io/PFsetup/downloads/";
+// The Downloader app's short code for the Android TV / Fire TV app, so the email never shows the file's address.
+// 000000 is a placeholder (aftv.news: "code does not exist", so it can't lead to anyone else's download): set the
+// real code as the PF_DOWNLOADER_CODE secret, or here, once it is registered.
+const DOWNLOADER_CODE = (Deno.env.get("PF_DOWNLOADER_CODE") ?? "").replace(/\D/g, "").slice(0, 8) || "000000";
+const CODE_CHIP = `<b style="display:inline-block;padding:0 8px;border:1px solid #3a3223;border-radius:7px;color:#e7b866;` +
+  `font-weight:600;letter-spacing:1.5px;font-variant-numeric:tabular-nums">${DOWNLOADER_CODE}</b>`;
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function codeHash(code: string, secret: string) {
@@ -61,7 +67,7 @@ export const TV_TYPES: Record<string, { label: string; steps: string[]; button?:
       "On the TV, install the free <b>Downloader</b> app from the app store.",
       "Go to <b>Settings › System › About</b> and click <b>Android TV OS build</b> 7 times.",
       "Go to <b>Settings › Apps › Security &amp; restrictions › Unknown sources</b> and turn on <b>Downloader</b>.",
-      `Open Downloader, type this address and choose <b>Install</b>:<br><span style="color:#e7b866;word-break:break-all">${DOWNLOADS}pf-fireworks-android-tv.apk</span>`,
+      `Open Downloader, type the Downloader code ${CODE_CHIP}, choose <b>Go</b>, then <b>Install</b>.`,
     ],
   },
   firetv: {
@@ -70,7 +76,7 @@ export const TV_TYPES: Record<string, { label: string; steps: string[]; button?:
       "On the TV, install the free <b>Downloader</b> app from the Amazon Appstore.",
       "Go to <b>Settings › My Fire TV › About</b> and click the device name 7 times.",
       "Go to <b>Settings › My Fire TV › Developer options › Install unknown apps</b> and turn on <b>Downloader</b>.",
-      `Open Downloader, type this address and choose <b>Install</b>:<br><span style="color:#e7b866;word-break:break-all">${DOWNLOADS}pf-fireworks-android-tv.apk</span>`,
+      `Open Downloader, type the Downloader code ${CODE_CHIP}, choose <b>Go</b>, then <b>Install</b>.`,
     ],
   },
   roku: {
@@ -152,7 +158,7 @@ export function emailHtml(store: string, code: string, until: string, tv: string
   <tr><td style="padding:0 36px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${stepRow(1, "Install PF Fireworks", steps)}
-      ${stepRow(2, "Enter your code", "Open PF Fireworks on the TV and type the six digits with the remote.")}
+      ${stepRow(2, "Enter your code", "Open PF Fireworks on the TV and type your activation code with the remote.")}
       ${stepRow(3, "Pair a phone", "Point any phone's camera at the code on the TV and tap the link. Then scan a firework's barcode, and its demo plays on the big screen.")}
     </table>
   </td></tr>
@@ -182,7 +188,7 @@ async function emailCode(to: string, store: string, code: string, expires: strin
   const text = `PF Fireworks for ${store}\n\nYour activation code: ${spaced} (expires ${until})\n\n` +
     `1. Install PF Fireworks on your ${t.label}:\n` + t.steps.map((s, i) => `   ${i + 1}) ${s.replace(/<br>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")}`).join("\n") +
     (t.button ? `\n   ${t.button[0]}: ${t.button[1]}` : "") +
-    `\n2. Open PF Fireworks on the TV and type the 6 digits with the remote.\n3. Point a phone's camera at the code on the TV, then scan a firework's barcode.`;
+    `\n2. Open PF Fireworks on the TV and type your activation code (${spaced}) with the remote.\n3. Point a phone's camera at the code on the TV, then scan a firework's barcode.`;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
