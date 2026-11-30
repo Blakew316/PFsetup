@@ -50,7 +50,6 @@ sub init()
 
     if isToken(m.token)
         startApp()
-        checkDevice()
     else
         m.token = ""
         showActivation("")
@@ -208,7 +207,8 @@ sub onActivated(event as Object)
     end if
 end sub
 
-' Still allowed? A switched-off TV goes back to the activation screen; no answer keeps it running.
+' The check-in, when the app starts and every 5 minutes (checkTimer); it also shows the TV as online on
+' the admin page. Still allowed? A switched-off TV goes back to the activation screen; no answer keeps it running.
 sub checkDevice()
     if m.token = "" or m.checkTask <> invalid then return
     task = CreateObject("roSGNode", "ActivationTask")
@@ -219,15 +219,18 @@ sub checkDevice()
     m.checkTask = task
 end sub
 
+' Only 200 {active: false} switches the TV off; 200 {active: true, store} keeps it running under the store's
+' current name. Anything else (no internet, a timeout, another status, an odd reply) changes nothing.
 sub onChecked(event as Object)
     r = event.getData()
     task = event.getRoSGNode()
     m.checkTask = invalid
     if m.token = "" or task = invalid or task.token <> m.token then return
-    if type(r) <> "roAssociativeArray" or r.status = invalid then return
-    if r.status = 401
+    if type(r) <> "roAssociativeArray" or r.status = invalid or type(r.data) <> "roAssociativeArray" then return
+    if r.status <> 200 or not isBool(r.data.active) then return
+    if r.data.active = false
         deactivate()
-    else if r.status = 200 and type(r.data) = "roAssociativeArray" and isText(r.data.store)
+    else if isText(r.data.store)
         storeName = Left(r.data.store.toStr().trim(), 80)
         if storeName <> "" and storeName <> m.store
             m.store = storeName
@@ -281,6 +284,11 @@ function isText(value as Dynamic) as Boolean
     return t = "roString" or t = "String"
 end function
 
+function isBool(value as Dynamic) as Boolean
+    t = type(value)
+    return t = "roBoolean" or t = "Boolean"
+end function
+
 ' ---------- the app (activated) ----------
 
 sub startApp()
@@ -300,6 +308,7 @@ sub startApp()
     showIdle()
     m.helloTimer.control = "start"
     m.checkTimer.control = "start"
+    checkDevice() ' at once too, so a TV just switched on or activated shows as online straight away
     m.top.setFocus(true)
 end sub
 

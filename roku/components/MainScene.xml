@@ -97,6 +97,6 @@
         <Timer id="detailsTimer" duration="9"/>
         <Timer id="noticeTimer" duration="4"/>
         <Timer id="helloTimer" duration="60" repeat="true"/>
-        <Timer id="checkTimer" duration="21600" repeat="true"/> <!-- still activated? every 6 hours -->
+        <Timer id="checkTimer" duration="300" repeat="true"/> <!-- check-in every 5 minutes: still activated? (and online for the admin page) -->
     </children>
 </component>

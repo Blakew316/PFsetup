@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Merchant activation, off the render thread. One request per task node:
-       mode "activate": POST {code, platform, label} to pf-activate  -> 200 {token, store} | 400/429 {error}
-       mode "check":    POST {token} to pf-device                    -> 200 {active, store} | 401 {active:false}
+       mode "activate": POST {code, platform, label} to pf-activate -> 200 {token, store} | 400/429 {error}
+       mode "check":    the 5-minute check-in: POST {p_token} to the pf_device_ping database function
+                        (apikey header; it also marks the TV as seen) -> 200 {active: true, store} | 200 {active: false}
      result = { status: <HTTP code, or 0 / negative when there was no answer>, data: <parsed JSON or {}> } -->
 <component name="ActivationTask" extends="Task">
     <interface>

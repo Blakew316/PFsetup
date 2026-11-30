@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("player", Context.MODE_PRIVATE)
-    private val account = DeviceAccount(HttpActivationApi(BuildConfig.RELAY_URL), PrefsDeviceStore(app))
+    private val account = DeviceAccount(HttpActivationApi(BuildConfig.RELAY_URL, BuildConfig.RELAY_KEY), PrefsDeviceStore(app))
     private val catalogSync = CatalogSync(
         app.filesDir, BuildConfig.CATALOG_URL,
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build(),
@@ -93,7 +93,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
-        if (account.isActivated) startServices(justActivated = false)
+        if (account.isActivated) startServices()
     }
 
     // ---------- activation ----------
@@ -124,14 +124,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(stage = stage.copy(busy = true, error = null)) }
         viewModelScope.launch {
             when (val result = withContext(Dispatchers.IO) { account.activate(stage.code, Build.MODEL.orEmpty()) }) {
-                is ActivateResult.Activated -> startServices(justActivated = true)
+                is ActivateResult.Activated -> startServices()
                 // A fresh start: the next digit begins a new code, with the reason still on screen.
                 is ActivateResult.Refused -> _state.update { it.copy(stage = Stage.Activation(error = result.message)) }
             }
         }
     }
 
-    private fun startServices(justActivated: Boolean) {
+    private fun startServices() {
         if (services?.isActive == true) return
         _state.update {
             it.copy(activated = true, store = StoreInfo(name = account.storeName),
@@ -140,7 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         services = viewModelScope.launch {
             launch { showcaseLoop() }
             launch { catalogLoop() }
-            launch { accountLoop(checkFirst = !justActivated) }
+            launch { accountLoop() }
             if (phone.enabled) {
                 phone.start()
                 launch {
@@ -168,21 +168,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         phone.forgetPhones()
         _state.value = UiState(
             muted = _state.value.muted,
-            stage = Stage.Activation(error = "This TV was signed out of PF Fireworks. Enter a new code from your email."),
+            stage = Stage.Activation(error = "This TV was switched off. Enter a new code to use it again."),
         )
     }
 
-    /** Re-checks the device token at start-up and every 6 hours. Only a clear "no" locks the TV. */
-    private suspend fun accountLoop(checkFirst: Boolean) {
-        if (!checkFirst) delay(RECHECK_MS)
+    /**
+     * Checks in at start-up (or right after activation) and every 5 minutes while the app runs, which also
+     * shows the TV as online on the admin page. Only a clear "no" locks the TV; no answer waits for the next one.
+     */
+    private suspend fun accountLoop() {
         while (true) {
-            val result = withContext(Dispatchers.IO) { account.recheck() }
-            when (result) {
+            when (withContext(Dispatchers.IO) { account.recheck() }) {
                 CheckResult.Revoked -> { deactivate(); return }
                 is CheckResult.Active -> _state.update { it.copy(store = it.store.copy(name = account.storeName)) }
                 CheckResult.Unreachable -> Unit
             }
-            delay(if (result == CheckResult.Unreachable) RETRY_MS else RECHECK_MS)
+            delay(CHECK_IN_MS)
         }
     }
 
@@ -382,6 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val KEY_MUTED = "muted"
+        private const val CHECK_IN_MS = 5 * 60_000L
         private const val RECHECK_MS = 6 * 60 * 60_000L
         private const val RETRY_MS = 60 * 60_000L
         private const val CATALOG_FIRST_RETRY_MS = 2 * 60_000L

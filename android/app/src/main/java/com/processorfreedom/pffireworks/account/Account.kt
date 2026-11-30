@@ -22,10 +22,10 @@ sealed interface ActivateResult {
     data class Refused(val message: String) : ActivateResult
 }
 
-/** What the server said about this TV's saved device token. */
+/** What the server said about this TV's saved device token at a check-in. */
 sealed interface CheckResult {
     data class Active(val store: String) : CheckResult
-    /** The TV was removed or the subscription ended: back to the activation screen. */
+    /** The TV or its store was switched off (or the token is unknown): back to the activation screen. */
     data object Revoked : CheckResult
     /** No clear answer (Wi-Fi blip, server trouble): keep working, never lock a store out for this. */
     data object Unreachable : CheckResult
@@ -34,6 +34,7 @@ sealed interface CheckResult {
 /** The two account calls. Blocking; call off the main thread. Kept small so tests can fake it. */
 interface ActivationApi {
     fun activate(code: String, label: String): ActivateResult
+    /** The check-in: may this TV keep running? The server also notes the TV as seen just now. */
     fun check(token: String): CheckResult
 }
 
@@ -45,8 +46,9 @@ interface DeviceStore {
 }
 
 /**
- * This TV's PF Fireworks account: activated once with the code from the merchant's email,
- * then re-checked now and then. Only a clear "not active" from the server locks the TV.
+ * This TV's PF Fireworks account: activated once with the code from the merchant's email, then
+ * checked in every few minutes (which also shows the TV as online on the admin page). Only a clear
+ * "not active" from the server locks the TV.
  */
 class DeviceAccount(private val api: ActivationApi, private val saved: DeviceStore) {
     val isActivated: Boolean get() = !saved.token.isNullOrBlank()
@@ -108,16 +110,18 @@ object AccountReplies {
     }
 
     /**
-     * pf-device: 200 {active: true, store} or 401 {active: false}. A 401 without that body (a gateway or
-     * configuration error, not a verdict on this TV) counts as no answer, so it can't lock every store out.
+     * pf_device_ping: 200 {active: true, store} keeps the TV running, 200 {active: false} switches it off.
+     * Anything else (another status, a body without a true / false "active") is no answer: a gateway or
+     * configuration error is not a verdict on this TV, so it can't lock every store out.
      */
     fun check(status: Int, body: String?): CheckResult {
-        val reply = parse(body)
-        val active = (reply?.get("active") as? JsonPrimitive)?.booleanOrNull
-        return when {
-            status == 200 && active == true -> CheckResult.Active(reply?.text("store")?.trim().orEmpty())
-            (status == 200 || status == 401) && active == false -> CheckResult.Revoked
-            else -> CheckResult.Unreachable
+        if (status != 200) return CheckResult.Unreachable
+        val reply = parse(body) ?: return CheckResult.Unreachable
+        val active = (reply["active"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+        return when (active) {
+            true -> CheckResult.Active(reply.text("store")?.trim().orEmpty())
+            false -> CheckResult.Revoked
+            null -> CheckResult.Unreachable
         }
     }
 
@@ -129,28 +133,33 @@ object AccountReplies {
     const val DEFAULT_STORE = "PF Fireworks"
 }
 
-/** The real server: two Supabase Edge Functions on the same project as the pairing relay. */
+/**
+ * The real server, on the same Supabase project as the pairing relay: the pf-activate Edge Function for the
+ * code, and the pf_device_ping database function for the check-in (it only needs the publishable [key]).
+ */
 class HttpActivationApi(
     baseUrl: String,
+    private val key: String,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build(),
 ) : ActivationApi {
-    private val functions = baseUrl.trimEnd('/') + "/functions/v1"
+    private val base = baseUrl.trimEnd('/')
 
     override fun activate(code: String, label: String): ActivateResult = try {
-        post("pf-activate", buildJsonObject { put("code", code); put("platform", "android"); put("label", label.take(80)) }, AccountReplies::activate)
+        post("$base/functions/v1/pf-activate", buildJsonObject { put("code", code); put("platform", "android"); put("label", label.take(80)) }, AccountReplies::activate)
     } catch (_: Exception) {
         ActivateResult.Refused(AccountReplies.NO_INTERNET)
     }
 
     override fun check(token: String): CheckResult = try {
-        post("pf-device", buildJsonObject { put("token", token) }, AccountReplies::check)
+        post("$base/rest/v1/rpc/pf_device_ping", buildJsonObject { put("p_token", token) }, AccountReplies::check, apikey = key)
     } catch (_: Exception) {
         CheckResult.Unreachable
     }
 
-    private fun <T> post(function: String, body: JsonObject, read: (Int, String?) -> T): T {
-        val request = Request.Builder().url("$functions/$function")
+    private fun <T> post(url: String, body: JsonObject, read: (Int, String?) -> T, apikey: String? = null): T {
+        val request = Request.Builder().url(url)
+            .apply { if (apikey != null) header("apikey", apikey) }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return client.newCall(request).execute().use { read(it.code, it.body?.string()) }
     }

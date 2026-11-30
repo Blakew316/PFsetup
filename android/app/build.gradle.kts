@@ -17,15 +17,15 @@ android {
         applicationId = "com.processorfreedom.pffireworks"
         minSdk = 26 // Android 8: every Google TV / Android TV box sold today
         targetSdk = 36 // Google Play requires the latest Android for new apps
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         // Phone pairing relay (Supabase Realtime broadcast) and the phone web app's address.
         // The publishable key is meant to ship in client apps; it grants no table access by itself.
         buildConfigField("String", "RELAY_URL", "\"${providers.gradleProperty("pf.relayUrl").get()}\"")
         buildConfigField("String", "RELAY_KEY", "\"${providers.gradleProperty("pf.relayKey").get()}\"")
         buildConfigField("String", "PHONE_APP_URL", "\"${providers.gradleProperty("pf.phoneAppUrl").get()}\"")
-        // Merchant activation (pf-activate / pf-device) runs on the same Supabase project as the relay.
+        // Merchant activation (pf-activate) and the 5-minute check-in (pf_device_ping) run on the same Supabase project as the relay.
         // The shared product catalogue the TV downloads itself, so scans work with no drive.
         buildConfigField("String", "CATALOG_URL", "\"${providers.gradleProperty("pf.relayUrl").get().trimEnd('/')}/storage/v1/object/public/pf-catalog/catalog.json\"")
     }
