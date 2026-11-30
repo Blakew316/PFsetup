@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://huwcrbkplpudpsfczbyg.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>PF Fireworks Admin</title>
+  <link rel="icon" href="../icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+  <header><h1>PF Fireworks Admin</h1><button id="lock" type="button" class="ghost" hidden>Lock</button></header>
+
+  <!-- The admin key stays in this tab's memory only: closing the tab locks the page again. -->
+  <section id="login" class="card">
+    <h2>Sign in</h2>
+    <label>Admin key<input id="key" type="password" autocomplete="current-password" spellcheck="false"></label>
+    <button id="unlock" type="button">Open</button>
+    <p class="error" id="login-error" role="alert"></p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <h2>Add a store</h2>
+      <p class="hint" id="email-state"></p>
+      <form id="add">
+        <label>Store name<input id="store" required maxlength="80" autocomplete="off"></label>
+        <label>Merchant email<input id="email" type="email" required maxlength="254" autocomplete="off"></label>
+        <button type="submit">Add store and send code</button>
+      </form>
+      <div class="issued" id="issued" hidden>
+        <p class="issued-for" id="issued-for"></p>
+        <p class="code" id="issued-code"></p>
+        <p class="hint" id="issued-note"></p>
+      </div>
+      <p class="error" id="add-error" role="alert"></p>
+    </section>
+
+    <section class="card">
+      <h2>Stores</h2>
+      <p class="hint">Each code works once, on one TV, and expires after 7 days. Switching a store off stops all its TVs and cancels its unused codes.</p>
+      <ul id="stores" class="stores"></ul>
+    </section>
+  </div>
+</main>
+<script src="admin.js"></script>
+</body>
+</html>
