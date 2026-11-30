@@ -48,26 +48,30 @@
   </div>
 
   <div id="app" class="grid" hidden>
-    <section class="glass panel">
-      <h2>Add a store</h2>
-      <form id="add">
-        <input id="store" placeholder="Store name" required maxlength="80" autocomplete="off" aria-label="Store name">
-        <input id="email" type="email" placeholder="Merchant email" required maxlength="254" autocomplete="off" aria-label="Merchant email">
-        <select id="tv" required aria-label="TV"></select>
-        <button type="submit" class="primary wide">Add store &amp; send code</button>
-      </form>
-      <p class="error" id="add-error" role="alert"></p>
-      <div class="issued" id="issued" hidden>
-        <p class="issued-for" id="issued-for"></p>
-        <p class="code" id="issued-code"></p>
-        <p class="note" id="issued-note"></p>
-        <p class="error" id="issued-error"></p>
+    <section class="group">
+      <h2 class="group-title">Add a store</h2>
+      <div class="glass panel">
+        <form id="add">
+          <input id="store" placeholder="Store name" required maxlength="80" autocomplete="off" aria-label="Store name">
+          <input id="email" type="email" placeholder="Merchant email" required maxlength="254" autocomplete="off" aria-label="Merchant email">
+          <select id="tv" required aria-label="TV"></select>
+          <button type="submit" class="primary wide">Add store &amp; send code</button>
+        </form>
+        <p class="error" id="add-error" role="alert"></p>
+        <div class="issued" id="issued" hidden>
+          <p class="issued-for" id="issued-for"></p>
+          <p class="code" id="issued-code"></p>
+          <p class="note" id="issued-note"></p>
+          <p class="error" id="issued-error"></p>
+        </div>
       </div>
     </section>
 
-    <section class="glass panel">
-      <h2>Stores</h2>
-      <ul id="stores" class="stores"></ul>
+    <section class="group">
+      <h2 class="group-title">Stores</h2>
+      <div class="glass panel">
+        <ul id="stores" class="stores"></ul>
+      </div>
     </section>
   </div>
 </main>
