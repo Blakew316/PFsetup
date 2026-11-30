@@ -28,6 +28,7 @@ import com.processorfreedom.pffireworks.scan.ScanBuffer
 import com.processorfreedom.pffireworks.ui.PFActions
 import com.processorfreedom.pffireworks.ui.PFRoot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
             runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             LibraryLoader.saveTree(this, uri)
             vm.setSettingsOpen(false)
-            vm.reload()
+            vm.reload(report = true)
         }
     }
 
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             lifecycleScope.launch {
                 delay(1_500) // give the box a moment to mount and index the drive
-                vm.reload(quiet = true)
+                vm.reload()
             }
         }
     }
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestVideoPermission()
+        // The drive is optional and only read once the TV is activated, so ask for access then.
+        lifecycleScope.launch { vm.state.first { it.activated }; requestVideoPermission() }
 
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
@@ -71,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 state = state,
                 autoStartEnabled = autoStartEnabled,
                 actions = PFActions(
-                    reload = { vm.reload() },
+                    reload = { vm.reload(report = true) },
                     chooseFolder = ::chooseFolder,
                     toggleSound = vm::toggleMuted,
                     autoStart = ::openAutoStartSettings,
@@ -81,6 +83,9 @@ class MainActivity : ComponentActivity() {
                     pairPhone = { vm.setPairingOpen(true) },
                     closePairing = { vm.setPairingOpen(false) },
                     forgetPhones = vm::forgetPhones,
+                    activationDigit = vm::activationDigit,
+                    activationDelete = vm::activationDelete,
+                    activate = vm::activate,
                 ),
             )
         }
@@ -115,7 +120,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (vm.state.value.library == null) vm.reload(quiet = true)
+        if (vm.state.value.library == null) vm.reload()
     }
 
     /**
@@ -125,6 +130,7 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val now = System.currentTimeMillis()
         val code = event.keyCode
+        if (vm.state.value.stage is Stage.Activation) activationKey(event)?.let { return it }
         val isEnter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val char = event.getUnicodeChar(event.metaState)
         val printable = char != 0 && !Character.isISOControl(char) && !isNavigationKey(code)
@@ -153,6 +159,29 @@ class MainActivity : ComponentActivity() {
             if (state.settingsOpen || state.pairing.open || state.stage is Stage.Playing || state.stage == Stage.Idle) return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * On the activation screen the remote's number keys type the code and Delete / Back remove a digit.
+     * Other typed characters (a scanner) are ignored; arrows and OK move around the on-screen keypad.
+     */
+    private fun activationKey(event: KeyEvent): Boolean? {
+        val code = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val digit = when (code) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (code - KeyEvent.KEYCODE_0)
+            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (code - KeyEvent.KEYCODE_NUMPAD_0)
+            else -> null
+        }
+        val stage = vm.state.value.stage as? Stage.Activation
+        return when {
+            digit != null -> { if (down) vm.activationDigit(digit); true }
+            code == KeyEvent.KEYCODE_DEL || code == KeyEvent.KEYCODE_FORWARD_DEL -> { if (down) vm.activationDelete(); true }
+            code == KeyEvent.KEYCODE_BACK && stage != null && stage.code.isNotEmpty() -> { if (down) vm.activationDelete(); true }
+            isNavigationKey(code) || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER -> null
+            event.getUnicodeChar(event.metaState).let { it != 0 && !Character.isISOControl(it) } -> true
+            else -> null
+        }
     }
 
     private fun isNavigationKey(code: Int) = code in setOf(

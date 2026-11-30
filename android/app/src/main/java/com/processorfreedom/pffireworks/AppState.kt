@@ -6,8 +6,11 @@ import com.processorfreedom.pffireworks.library.StoreInfo
 
 sealed interface Stage {
     data object Loading : Stage
-    /** No drive found, or a drive with nothing playable on it. */
-    data class Setup(val emptyDriveAt: String? = null) : Stage
+    /**
+     * Not activated yet (or the account was switched off): the 6-digit code from the merchant's email.
+     * [busy] while the code is checked; [error] is the server's message after a refused code.
+     */
+    data class Activation(val code: String = "", val busy: Boolean = false, val error: String? = null) : Stage
     data object Idle : Stage
     /** [showcase] = picked automatically while nobody was scanning (plays muted). */
     data class Playing(val product: Product, val showcase: Boolean, val playId: Long) : Stage
@@ -33,7 +36,12 @@ data class UiState(
     val pairing: Pairing = Pairing(),
     /** Only for previews and screenshot tests, where there is no real drive. */
     val previewCount: Int = 0,
+    /** True once this TV has a device token; nothing else runs before that. */
+    val activated: Boolean = false,
+    /** Demos in the shared PF catalogue this TV can play (no drive needed). */
+    val catalogCount: Int = 0,
 ) {
+    /** Demos on the drive (0 without one). */
     val productCount: Int get() = library?.index?.products?.size ?: previewCount
 }
 

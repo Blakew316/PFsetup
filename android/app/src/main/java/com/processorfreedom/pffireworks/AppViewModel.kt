@@ -2,11 +2,23 @@ package com.processorfreedom.pffireworks
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.processorfreedom.pffireworks.account.ActivateResult
+import com.processorfreedom.pffireworks.account.CheckResult
+import com.processorfreedom.pffireworks.account.DeviceAccount
+import com.processorfreedom.pffireworks.account.HttpActivationApi
+import com.processorfreedom.pffireworks.account.PrefsDeviceStore
+import com.processorfreedom.pffireworks.library.CatalogSync
 import com.processorfreedom.pffireworks.library.LibraryLoader
 import com.processorfreedom.pffireworks.library.LinkStore
 import com.processorfreedom.pffireworks.library.LoadResult
+import com.processorfreedom.pffireworks.library.Product
+import com.processorfreedom.pffireworks.library.SharedCatalog
+import com.processorfreedom.pffireworks.library.StoreInfo
+import com.processorfreedom.pffireworks.pairing.PairingProtocol
+import com.processorfreedom.pffireworks.pairing.PhoneLink
 import com.processorfreedom.pffireworks.scan.Origin
 import com.processorfreedom.pffireworks.scan.ScanEvent
 import kotlinx.coroutines.Dispatchers
@@ -16,35 +28,44 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import com.processorfreedom.pffireworks.pairing.PairingProtocol
-import com.processorfreedom.pffireworks.pairing.PhoneLink
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
- * The player's brain: loads the drive, reacts to scans, and runs showcase mode.
+ * The player's brain: activates the TV, keeps the shared catalogue, loads the (optional) drive,
+ * reacts to scans, and runs showcase mode.
  *
- * Every scan source (USB scanner keystrokes, later the paired phone) ends up in
- * [onScan], so they all behave identically.
+ * Every scan source (USB scanner keystrokes, the paired phone) ends up in [onScan], so they all
+ * behave identically. Nothing starts (drive, catalogue, phone pairing) until the TV is activated.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("player", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(UiState(muted = prefs.getBoolean(KEY_MUTED, false)))
+    private val account = DeviceAccount(HttpActivationApi(BuildConfig.RELAY_URL), PrefsDeviceStore(app))
+    private val catalogSync = CatalogSync(
+        app.filesDir, BuildConfig.CATALOG_URL,
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build(),
+    )
+    private val _state = MutableStateFlow(UiState(muted = prefs.getBoolean(KEY_MUTED, false), stage = Stage.Activation()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
     private var noticeJob: Job? = null
+    /** Everything that runs only while activated; cancelled if the account is switched off. */
+    private var services: Job? = null
     private var playCounter = 0L
     private val startedAt = System.currentTimeMillis()
 
     private val links = LinkStore(app)
+    @Volatile private var shared: SharedCatalog? = null
 
-    /** Catalog and file names first, then barcodes staff linked from the phone. */
-    private fun findProduct(code: String) = _state.value.library?.index?.let { index ->
+    /** The drive's catalog and file names first, then barcodes staff linked from the phone. */
+    private fun findOnDrive(code: String) = _state.value.library?.index?.let { index ->
         index.find(code) ?: links.videoFor(code)?.let(index::byVideo)
     }
 
@@ -56,7 +77,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onScan = { id, code -> onScan(ScanEvent(code, Origin.Phone), replyTo = id) },
         onScanWithFallback = { id, code, fb ->
             // The drive's own file plays best; otherwise the catalogue demo starts at once (no second message).
-            if (findProduct(code) != null) onScan(ScanEvent(code, Origin.Phone), replyTo = id)
+            if (findOnDrive(code) != null) onScan(ScanEvent(code, Origin.Phone), replyTo = id)
             else onStream(id, fb.video, fb.kind, fb.name, fb.brand, fb.category)
         },
         onLink = { id, code, video -> onLink(id, code, video) },
@@ -66,26 +87,126 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         hello = {
             buildJsonObject {
                 put("store", _state.value.store.name)
-                put("demos", _state.value.productCount)
+                put("demos", _state.value.productCount + _state.value.catalogCount)
             }
         },
     )
 
     init {
-        reload()
-        viewModelScope.launch { showcaseLoop() }
-        if (phone.enabled) {
-            phone.start()
-            viewModelScope.launch {
-                combine(phone.paired, phone.status) { paired, status -> paired to status }.collect { (paired, status) ->
-                    _state.update {
-                        it.copy(pairing = it.pairing.copy(available = true, paired = paired,
-                            online = status == PhoneLink.Status.Online, url = pairingUrl(it.store.name)))
+        if (account.isActivated) startServices(justActivated = false)
+    }
+
+    // ---------- activation ----------
+
+    /** A digit from the remote's number keys or the on-screen keypad. The sixth digit sends the code. */
+    fun activationDigit(digit: Char) {
+        val stage = _state.value.stage as? Stage.Activation ?: return
+        if (stage.busy || !digit.isDigit() || stage.code.length >= DeviceAccount.CODE_LENGTH) return
+        val code = stage.code + digit
+        _state.update { it.copy(stage = stage.copy(code = code, error = null)) }
+        if (code.length == DeviceAccount.CODE_LENGTH) activate()
+    }
+
+    fun activationDelete() {
+        val stage = _state.value.stage as? Stage.Activation ?: return
+        if (stage.busy) return
+        _state.update { it.copy(stage = stage.copy(code = stage.code.dropLast(1), error = null)) }
+    }
+
+    /** Sends the typed code. On success the normal player starts; otherwise the server's message shows. */
+    fun activate() {
+        val stage = _state.value.stage as? Stage.Activation ?: return
+        if (stage.busy) return
+        if (stage.code.length < DeviceAccount.CODE_LENGTH) {
+            _state.update { it.copy(stage = stage.copy(error = "Enter all ${DeviceAccount.CODE_LENGTH} digits of the code.")) }
+            return
+        }
+        _state.update { it.copy(stage = stage.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            when (val result = withContext(Dispatchers.IO) { account.activate(stage.code, Build.MODEL.orEmpty()) }) {
+                is ActivateResult.Activated -> startServices(justActivated = true)
+                // A fresh start: the next digit begins a new code, with the reason still on screen.
+                is ActivateResult.Refused -> _state.update { it.copy(stage = Stage.Activation(error = result.message)) }
+            }
+        }
+    }
+
+    private fun startServices(justActivated: Boolean) {
+        if (services?.isActive == true) return
+        _state.update {
+            it.copy(activated = true, store = StoreInfo(name = account.storeName),
+                stage = if (it.stage is Stage.Activation) Stage.Loading else it.stage)
+        }
+        services = viewModelScope.launch {
+            launch { showcaseLoop() }
+            launch { catalogLoop() }
+            launch { accountLoop(checkFirst = !justActivated) }
+            if (phone.enabled) {
+                phone.start()
+                launch {
+                    combine(phone.paired, phone.status) { paired, status -> paired to status }.collect { (paired, status) ->
+                        _state.update {
+                            it.copy(pairing = it.pairing.copy(available = true, paired = paired,
+                                online = status == PhoneLink.Status.Online, url = pairingUrl(it.store.name)))
+                        }
                     }
                 }
             }
         }
+        reload()
     }
+
+    /**
+     * The server switched this TV off: stop everything and ask for a new code. Phones paired before are
+     * forgotten too (new pairing room), so they can't control the TV once it is activated again,
+     * possibly for another store.
+     */
+    private fun deactivate() {
+        services?.cancel(); services = null
+        loadJob?.cancel()
+        phone.stop()
+        phone.forgetPhones()
+        _state.value = UiState(
+            muted = _state.value.muted,
+            stage = Stage.Activation(error = "This TV was signed out of PF Fireworks. Enter a new code from your email."),
+        )
+    }
+
+    /** Re-checks the device token at start-up and every 6 hours. Only a clear "no" locks the TV. */
+    private suspend fun accountLoop(checkFirst: Boolean) {
+        if (!checkFirst) delay(RECHECK_MS)
+        while (true) {
+            val result = withContext(Dispatchers.IO) { account.recheck() }
+            when (result) {
+                CheckResult.Revoked -> { deactivate(); return }
+                is CheckResult.Active -> _state.update { it.copy(store = it.store.copy(name = account.storeName)) }
+                CheckResult.Unreachable -> Unit
+            }
+            delay(if (result == CheckResult.Unreachable) RETRY_MS else RECHECK_MS)
+        }
+    }
+
+    /** The saved copy at once (offline start), then a fresh download now and every 6 hours. */
+    private suspend fun catalogLoop() {
+        if (shared == null) withContext(Dispatchers.IO) { catalogSync.cached() }?.let(::useCatalog)
+        while (true) {
+            val result = withContext(Dispatchers.IO) { catalogSync.download() }
+            if (result is CatalogSync.Download.Updated) useCatalog(result.catalog)
+            delay(when {
+                result != CatalogSync.Download.Failed -> RECHECK_MS
+                shared == null -> CATALOG_FIRST_RETRY_MS // e.g. Wi-Fi not up yet after the box booted
+                else -> RETRY_MS
+            })
+        }
+    }
+
+    private fun useCatalog(catalog: SharedCatalog) {
+        shared = catalog
+        val playable = catalog.entries.count { streamProduct(it.video, it.kind, it.name, it.brand, it.category) != null }
+        _state.update { it.copy(catalogCount = playable) }
+    }
+
+    // ---------- phone ----------
 
     /** Staff linked an unknown barcode to a product on the phone: remember it and play it. */
     private fun onLink(replyTo: String, code: String, video: String) {
@@ -111,7 +232,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun pairingUrl(store: String) = PairingProtocol.pairingUrl(BuildConfig.PHONE_APP_URL, phone.room, store)
 
     fun setPairingOpen(open: Boolean) = _state.update {
-        it.copy(pairing = it.pairing.copy(open = open, url = pairingUrl(it.store.name)), settingsOpen = false)
+        if (!it.activated) it else it.copy(pairing = it.pairing.copy(open = open, url = pairingUrl(it.store.name)), settingsOpen = false)
     }
 
     fun forgetPhones() {
@@ -120,31 +241,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         notify(Notice.Message("Paired phones disconnected. Scan the new code to pair again.", nextId()))
     }
 
-    fun reload(quiet: Boolean = false) {
+    // ---------- the drive (optional) ----------
+
+    /**
+     * Looks for a drive. Without one the player still works (catalogue demos stream); [report] says
+     * what was found, for when staff asked from Settings.
+     */
+    fun reload(report: Boolean = false) {
+        if (!_state.value.activated) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            if (!quiet && _state.value.library == null) _state.update { it.copy(stage = Stage.Loading) }
             val result = withContext(Dispatchers.IO) { runCatching { LibraryLoader.load(getApplication()) }.getOrNull() }
             _state.update { current ->
+                val stage = if (current.stage == Stage.Loading) Stage.Idle else current.stage
                 when (result) {
                     is LoadResult.Ready -> {
                         val catalog = result.library.index.catalog
                         current.copy(
                             library = result.library,
-                            store = catalog.store,
                             showPrice = catalog.settings.showPrice,
                             showcaseAfterSeconds = catalog.settings.showcaseAfterSeconds,
                             muted = if (prefs.contains(KEY_MUTED)) current.muted else catalog.settings.muted,
-                            stage = if (current.stage is Stage.Playing) current.stage else Stage.Idle,
-                            pairing = if (phone.enabled) current.pairing.copy(url = pairingUrl(catalog.store.name)) else current.pairing,
+                            stage = stage,
                         )
                     }
-                    is LoadResult.Empty -> current.copy(library = null, stage = Stage.Setup(emptyDriveAt = result.where))
-                    LoadResult.NoDrive, null -> current.copy(library = null, stage = Stage.Setup())
+                    else -> current.copy(library = null, stage = stage)
                 }
             }
+            if (report) notify(Notice.Message(when (result) {
+                is LoadResult.Ready -> "Drive found: ${"%,d".format(result.library.index.products.size)} demos. They play first."
+                is LoadResult.Empty -> "Found the PFFireworks folder (${result.where}), but no videos in it."
+                else -> "No drive found. Demos stream from the PF catalogue."
+            }, nextId()))
         }
     }
+
+    // ---------- scans and playback ----------
 
     /** A product picked on the phone by reading its box (no barcode): same reply and playback as a scan. */
     private fun onPlayVideo(replyTo: String, video: String) {
@@ -153,66 +285,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * A demo from the shared catalogue, for a product this drive doesn't have. Plays with or without a drive:
-     * https video files go to the normal player, YouTube ids to YouTube's embedded player. Anything else
-     * (Vimeo / Wistia pages) is refused straight away so the phone can offer the video itself.
+     * A demo from the shared catalogue that the phone found, for a product this drive doesn't have. Plays
+     * with or without a drive: https video files go to the normal player, YouTube ids to YouTube's embedded
+     * player, Vimeo / Wistia links to their own players. Anything else is refused straight away so the
+     * phone can offer the video itself.
      */
     private fun onStream(replyTo: String, video: String, kind: String, name: String, brand: String, category: String) {
+        if (!_state.value.activated) return
         val product = streamProduct(video, kind, name, brand, category)
-        phone.send("result", buildJsonObject {
-            put("id", replyTo)
-            put("code", video)
-            put("found", product != null)
-            if (product == null) put("reason", "cant-stream")
-            else { put("name", product.name); put("brand", product.brand); put("category", product.category) }
-        })
-        if (product == null) return
-        _state.update {
-            it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false,
-                notice = null, pairing = it.pairing.copy(open = false), lastScanAtMs = System.currentTimeMillis())
+        phone.send("result", PairingProtocol.result(replyTo, video, product, reason = "cant-stream"))
+        if (product != null) play(product)
+    }
+
+    /**
+     * A scanned code: the drive's own file first, then the shared catalogue's demo. When the catalogue
+     * has a video this TV can't play, the phone is told ("cant-stream") so it can offer it itself.
+     */
+    fun onScan(event: ScanEvent, replyTo: String? = null) {
+        if (!_state.value.activated) return
+        findOnDrive(event.code)?.let { return respond(it, event, replyTo) }
+        val entry = shared?.find(event.code)
+        val streamed = entry?.let { streamProduct(it.video, it.kind, it.name, it.brand, it.category) }
+        respond(streamed, event, replyTo, reason = if (entry != null && entry.video.isNotEmpty()) "cant-stream" else null)
+    }
+
+    private fun respond(product: Product?, event: ScanEvent, replyTo: String?, reason: String? = null) {
+        _state.update { it.copy(lastScanAtMs = event.atMs) }
+        if (replyTo != null) phone.send("result", PairingProtocol.result(replyTo, event.code, product, reason))
+        when {
+            product != null -> play(product)
+            reason == "cant-stream" && event.origin == Origin.Phone -> Unit // the phone offers the video itself
+            else -> notify(Notice.NotFound(event.code.trim(), nextId()))
         }
     }
 
-    fun onScan(event: ScanEvent, replyTo: String? = null) = respond(findProduct(event.code), event, replyTo)
-
-    private fun respond(product: com.processorfreedom.pffireworks.library.Product?, event: ScanEvent, replyTo: String?) {
-        val current = _state.value
-        val library = current.library
-        _state.update { it.copy(lastScanAtMs = event.atMs) }
-        if (replyTo != null) {
-            phone.send("result", buildJsonObject {
-                put("id", replyTo)
-                put("code", event.code)
-                put("found", product != null)
-                if (library == null) put("reason", "no-drive")
-                product?.let { put("name", it.name); put("brand", it.brand); put("category", it.category) }
-            })
-        }
-        when {
-            library == null -> notify(Notice.Message("Plug in the PF Fireworks drive to play demos", nextId()))
-            product == null -> notify(Notice.NotFound(event.code.trim(), nextId()))
-            else -> _state.update {
-                it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false,
-                    notice = null, pairing = it.pairing.copy(open = false))
-            }
-        }
+    private fun play(product: Product) = _state.update {
+        it.copy(stage = Stage.Playing(product, showcase = false, playId = nextId()), settingsOpen = false,
+            notice = null, pairing = it.pairing.copy(open = false), lastScanAtMs = System.currentTimeMillis())
     }
 
     fun onPlaybackEnded() {
         val stage = _state.value.stage
-        if (stage is Stage.Playing && stage.showcase) playRandomShowcase() else _state.update { it.copy(stage = Stage.Idle) }
+        if (stage is Stage.Playing && stage.showcase) playRandomShowcase()
+        else if (stage is Stage.Playing) _state.update { it.copy(stage = Stage.Idle) }
     }
 
     fun onPlaybackFailed(productName: String) {
-        notify(Notice.Message("Couldn't play “$productName”. Check this video on the drive.", nextId()))
-        _state.update { it.copy(stage = Stage.Idle) }
+        val fromDrive = (_state.value.stage as? Stage.Playing)?.product?.video?.isNotEmpty() == true
+        val hint = if (fromDrive) "Check this video on the drive." else "Check the TV's internet connection."
+        notify(Notice.Message("Couldn't play “$productName”. $hint", nextId()))
+        _state.update { if (it.stage is Stage.Playing) it.copy(stage = Stage.Idle) else it }
     }
 
     fun stopPlayback() {
-        _state.update { it.copy(stage = if (it.library != null) Stage.Idle else Stage.Setup(), lastScanAtMs = System.currentTimeMillis()) }
+        _state.update { if (it.stage is Stage.Playing) it.copy(stage = Stage.Idle, lastScanAtMs = System.currentTimeMillis()) else it }
     }
 
-    fun setSettingsOpen(open: Boolean) = _state.update { it.copy(settingsOpen = open) }
+    fun setSettingsOpen(open: Boolean) = _state.update { if (it.activated) it.copy(settingsOpen = open) else it }
 
     fun toggleMuted() {
         val muted = !_state.value.muted
@@ -253,21 +382,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val KEY_MUTED = "muted"
+        private const val RECHECK_MS = 6 * 60 * 60_000L
+        private const val RETRY_MS = 60 * 60_000L
+        private const val CATALOG_FIRST_RETRY_MS = 2 * 60_000L
         fun scanFromKeyboard(code: String) = ScanEvent(code, Origin.Scanner)
     }
 }
 
 private val YOUTUBE_ID = Regex("^[\\w-]{11}$")
 private val VIDEO_FILE = Regex("^https://[^\\s]+\\.(mp4|m4v|mov|mkv|webm)(\\?[^\\s]*)?$", RegexOption.IGNORE_CASE)
+/** vimeo.com/123, vimeo.com/123/abcdef (unlisted), player.vimeo.com/video/123?h=abcdef */
+private val VIMEO = Regex("^https?://(?:www\\.)?vimeo\\.com/(\\d{1,12})(?:/([0-9a-f]{6,20}))?/?(?:[?#].*)?$", RegexOption.IGNORE_CASE)
+private val VIMEO_PLAYER = Regex("^https?://player\\.vimeo\\.com/video/(\\d{1,12})/?(?:\\?(?:.*&)?h=([0-9a-f]{6,20}))?.*$", RegexOption.IGNORE_CASE)
+/** jakes.wistia.com/medias/abc1234567, fast.wistia.net/embed/iframe/abc1234567 */
+private val WISTIA = Regex("^https?://(?:[\\w-]+\\.)?wistia\\.(?:com|net)/(?:medias|embed/iframe)/([a-z0-9]{10})/?(?:[?#].*)?$", RegexOption.IGNORE_CASE)
 
 /** The catalogue video as something this TV can play, or null. */
-internal fun streamProduct(video: String, kind: String, name: String, brand: String, category: String): com.processorfreedom.pffireworks.library.Product? {
+internal fun streamProduct(video: String, kind: String, name: String, brand: String, category: String): Product? {
     val title = name.ifBlank { "Demo" }
-    return when {
-        kind == "youtube" && YOUTUBE_ID.matches(video) ->
-            com.processorfreedom.pffireworks.library.Product(emptyList(), title, "", brand, category, youtube = video)
-        kind == "url" && VIDEO_FILE.matches(video) ->
-            com.processorfreedom.pffireworks.library.Product(emptyList(), title, "", brand, category, stream = video)
-        else -> null
+    fun product(stream: String = "", youtube: String = "", embed: String = "") =
+        Product(emptyList(), title, "", brand, category, stream = stream, youtube = youtube, embed = embed)
+    if (kind == "youtube") return if (YOUTUBE_ID.matches(video)) product(youtube = video) else null
+    if (kind != "url") return null
+    if (VIDEO_FILE.matches(video)) return product(stream = video)
+    (VIMEO.matchEntire(video) ?: VIMEO_PLAYER.matchEntire(video))?.let { m ->
+        val hash = m.groupValues[2].lowercase()
+        return product(embed = "https://player.vimeo.com/video/${m.groupValues[1]}?autoplay=1" + if (hash.isNotEmpty()) "&h=$hash" else "")
     }
+    WISTIA.matchEntire(video)?.let { m ->
+        return product(embed = "https://fast.wistia.net/embed/iframe/${m.groupValues[1].lowercase()}?autoPlay=true")
+    }
+    return null
 }

@@ -69,8 +69,8 @@ fun SettingsPanel(
                 Spacer(Modifier.height(10.dp))
                 Text(state.store.name, style = Type.Heading)
                 Spacer(Modifier.height(6.dp))
-                val source = state.library?.source?.description ?: "No drive"
-                Text("${"%,d".format(state.productCount)} demos  ·  $source", style = Type.Meta)
+                val drive = if (state.library != null) "${"%,d".format(state.productCount)} on the drive" else "No drive"
+                Text("${"%,d".format(state.catalogCount)} catalogue demos  ·  $drive", style = Type.Meta)
                 val warnings = state.library?.index?.warnings.orEmpty()
                 if (warnings.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))

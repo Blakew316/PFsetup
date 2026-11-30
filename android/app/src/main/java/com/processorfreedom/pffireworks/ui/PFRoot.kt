@@ -31,12 +31,12 @@ fun PFRoot(
         ) { stage ->
             when (stage) {
                 Stage.Loading -> FireworksSky(Modifier.fillMaxSize(), intensity = 0.25f, animate = animate)
-                is Stage.Setup -> SetupScreen(stage.emptyDriveAt, actions.chooseFolder, actions.reload, animate)
+                is Stage.Activation -> ActivationScreen(stage, actions.activationDigit, actions.activationDelete, actions.activate, animate)
                 Stage.Idle -> IdleScreen(state, animate)
                 is Stage.Playing -> PlayerScreen(
                     product = stage.product,
                     uri = if (stage.product.stream.isNotEmpty()) android.net.Uri.parse(stage.product.stream)
-                        else if (stage.product.youtube.isNotEmpty()) null
+                        else if (stage.product.youtube.isNotEmpty() || stage.product.embed.isNotEmpty()) null
                         else state.library?.let { lib -> runCatching { lib.uriFor(stage.product) }.getOrNull() },
                     playId = stage.playId,
                     showcase = stage.showcase,
@@ -73,4 +73,7 @@ data class PFActions(
     val pairPhone: () -> Unit = {},
     val closePairing: () -> Unit = {},
     val forgetPhones: () -> Unit = {},
+    val activationDigit: (Char) -> Unit = {},
+    val activationDelete: () -> Unit = {},
+    val activate: () -> Unit = {},
 )

@@ -20,7 +20,7 @@ import java.security.SecureRandom
  *  phone → tv  `ping` {}                       phone opened / reconnected
  *  tv → phone  `hello` {store, demos}          reply to ping, and on TV start
  *  phone → tv  `scan` {id, code}
- *  tv → phone  `result` {id, found, name?, brand?, category?}
+ *  tv → phone  `result` {id, code, found, name?, brand?, category?, reason?}   reason "cant-stream": the phone plays it
  *  phone → tv  `list` {}                       ask for the drive's products (to link a barcode)
  *  tv → phone  `products` {page, pages, items: [{v, n, b, c}]}
  *  phone → tv  `link` {id, code, video}        this barcode is that product; TV saves and plays it
@@ -58,6 +58,15 @@ object PairingProtocol {
         put("topic", topic(room)); put("event", "broadcast"); put("ref", ref.toString())
         putJsonObject("payload") { put("type", "broadcast"); put("event", event); put("payload", payload) }
     }.toString()
+
+    /** The TV's answer to a scan, play or stream request. [product] null = not played here. */
+    fun result(id: String, code: String, product: com.processorfreedom.pffireworks.library.Product?, reason: String? = null) = buildJsonObject {
+        put("id", id)
+        put("code", code)
+        put("found", product != null)
+        if (product != null) { put("name", product.name); put("brand", product.brand); put("category", product.category) }
+        else if (reason != null) put("reason", reason)
+    }
 
     data class Incoming(val event: String, val payload: JsonObject)
 

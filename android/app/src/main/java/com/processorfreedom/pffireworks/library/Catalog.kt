@@ -18,8 +18,10 @@ data class Product(
     val duration: Double? = null,
     /** A demo from the shared catalogue instead of the drive: an https video file (mp4 / HLS), … */
     val stream: String = "",
-    /** … or a YouTube video id, played in YouTube's own embedded player. */
+    /** … or a YouTube video id, played in YouTube's own embedded player, … */
     val youtube: String = "",
+    /** … or a Vimeo / Wistia player address (built by the app from the video's id), played in a web view. */
+    val embed: String = "",
 ) {
     val keys: Set<String> get() = codes.map(Barcode::matchKey).filter { it.isNotEmpty() }.toSet()
 }
