@@ -142,19 +142,18 @@ export function emailHtml(store: string, code: string, until: string, tv: string
   <tr><td><img src="${HERO}" width="600" alt="PF Fireworks" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>
   <tr><td style="padding:8px 36px 0">
     <div style="font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-0.3px;color:${TEXT}">Your store is ready for showtime.</div>
-    <div style="font-size:16px;line-height:1.55;color:${MUTED};margin-top:12px">${esc(store)} can now play the demo of any firework the moment it's scanned. Here's how to set up your ${esc(t.label)}.</div>
   </td></tr>
   <tr><td style="padding:32px 36px 34px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PANEL}" style="background:${PANEL};border:1px solid #3a3223;border-radius:18px"><tr><td align="center" style="padding:28px 16px 26px">
       <div style="font-size:12px;font-weight:600;letter-spacing:2.4px;color:${GOLD}">ACTIVATION CODE</div>
       <div style="font-size:46px;line-height:1.15;font-weight:700;color:#f6dca6;margin:12px 0 10px;font-variant-numeric:tabular-nums">${shown}</div>
-      <div style="font-size:13px;color:${FAINT}">Single use &middot; one TV &middot; expires ${esc(until)}</div>
+      <div style="font-size:13px;color:${FAINT}">Expires ${esc(until)}</div>
     </td></tr></table>
   </td></tr>
   <tr><td style="padding:0 36px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${stepRow(1, "Install PF Fireworks", steps)}
-      ${stepRow(2, "Enter your code", "Open PF Fireworks on the TV and type the six digits with the remote. The TV is now yours: no USB stick, nothing else to set up.")}
+      ${stepRow(2, "Enter your code", "Open PF Fireworks on the TV and type the six digits with the remote.")}
       ${stepRow(3, "Pair a phone", "Point any phone's camera at the code on the TV and tap the link. Then scan a firework's barcode, and its demo plays on the big screen.")}
     </table>
   </td></tr>
@@ -181,7 +180,7 @@ async function emailCode(to: string, store: string, code: string, expires: strin
   const until = new Date(expires).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const t = TV_TYPES[tv] ?? TV_TYPES.google;
   const spaced = code.slice(0, 3) + " " + code.slice(3);
-  const text = `PF Fireworks for ${store}\n\nYour activation code: ${spaced} (works once, on one TV, expires ${until})\n\n` +
+  const text = `PF Fireworks for ${store}\n\nYour activation code: ${spaced} (expires ${until})\n\n` +
     `1. Install PF Fireworks on your ${t.label}:\n` + t.steps.map((s, i) => `   ${i + 1}) ${s.replace(/<br>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")}`).join("\n") +
     (t.button ? `\n   ${t.button[0]}: ${t.button[1]}` : "") +
     `\n2. Open PF Fireworks on the TV and type the 6 digits with the remote.\n3. Point a phone's camera at the code on the TV, then scan a firework's barcode.`;
