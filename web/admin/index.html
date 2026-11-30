@@ -15,17 +15,37 @@
 
 <header class="top">
   <div class="brand"><img src="../icons/icon-192.png" alt="" width="30" height="30"><span>PF Fireworks</span></div>
+  <div class="tools" id="tools" hidden>
+    <label class="search glass">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>
+      <input id="q" type="search" placeholder="Search stores" autocomplete="off" spellcheck="false" aria-label="Search stores">
+    </label>
+    <select id="f-tv" class="filter" aria-label="Filter by TV"></select>
+    <select id="f-status" class="filter" aria-label="Filter by status">
+      <option value="">Any status</option>
+      <option value="online">Online</option>
+      <option value="offline">Offline</option>
+      <option value="off">Switched off</option>
+    </select>
+  </div>
   <button id="logout" type="button" class="pill glass" hidden>Log out</button>
 </header>
 
 <main>
-  <!-- The admin key stays in this tab's memory only: closing or reloading the tab logs out. -->
-  <section id="login" class="glass panel login">
-    <h1>Log in</h1>
-    <input id="key" type="password" placeholder="Admin key" autocomplete="current-password" spellcheck="false" aria-label="Admin key">
-    <button id="unlock" type="button" class="primary wide">Log in</button>
-    <p class="error" id="login-error" role="alert"></p>
-  </section>
+  <!-- Email + password (Supabase Auth). The session lives in this tab only; Log out ends it. -->
+  <div id="login-view" class="center" hidden>
+    <section class="glass panel login">
+      <h1 id="login-title">Log in</h1>
+      <form id="login-form">
+        <input id="login-email" type="email" placeholder="Email" autocomplete="username" required aria-label="Email">
+        <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="Password">
+        <input id="setup-key" type="password" placeholder="Admin key" autocomplete="off" aria-label="Admin key" hidden>
+        <button id="login-btn" type="submit" class="primary wide">Log in</button>
+      </form>
+      <p class="error" id="login-error" role="alert"></p>
+      <button id="setup-toggle" type="button" class="link" hidden>First-time setup</button>
+    </section>
+  </div>
 
   <div id="app" class="grid" hidden>
     <section class="glass panel">

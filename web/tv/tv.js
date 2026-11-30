@@ -18,8 +18,9 @@
     catalogFileUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/storage/v1/object/public/pf-catalog/catalog.json",
     phoneAppUrl: "https://blakew316.github.io/PFsetup/",
     activateUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-activate",
-    deviceUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-device",
-    deviceCheckMs: 6 * 60 * 60 * 1000,
+    // Check-in: marks the TV online for the admin page and says whether it may keep running.
+    pingUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/rest/v1/rpc/pf_device_ping",
+    deviceCheckMs: 5 * 60 * 1000,
     catalogRefreshMs: 6 * 60 * 60 * 1000,
     detailsMs: 8000,
     pageDemoMaxMs: 4 * 60 * 1000, // Vimeo / Wistia pages: no end signal we rely on, so a ceiling
@@ -433,12 +434,15 @@
     drawEntry();
   }
 
-  /** Still allowed? Switched-off TVs go back to the activation screen; no internet keeps the TV running. */
+  /** Check in every 5 minutes: switched-off TVs go back to the activation screen; no internet keeps the TV running. */
   function checkDevice() {
     var token = load("pf.tv.token");
     if (!token) return;
-    postJson(CONFIG.deviceUrl, { token: token }).then(function (r) {
-      if (r.status === 401) {
+    fetch(CONFIG.pingUrl, { method: "POST", headers: { apikey: CONFIG.relayKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_token: token }) })
+      .then(function (res) { return res.json().catch(function () { return null; }).then(function (data) { return { status: res.status, data: data || {} }; }); })
+      .then(function (r) {
+      if (r.status === 200 && r.data.active === false) {
         try { localStorage.removeItem("pf.tv.token"); } catch (e) { /* ignore */ }
         if (ws) { ws.onclose = null; ws.close(); }
         // Forget the phone pairing too: a phone paired before must not control this TV once it is
