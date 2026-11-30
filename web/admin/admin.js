@@ -18,6 +18,7 @@ async function call(action, body = {}) {
   return data;
 }
 
+const day = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 const when = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never";
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -46,10 +47,10 @@ $("lock").addEventListener("click", () => location.reload());
 // ---------- add a store ----------
 function showIssued(r) {
   $("issued").hidden = false;
-  $("issued-for").textContent = r.merchant.store_name + " · " + r.merchant.email;
+  $("issued-for").textContent = r.merchant.store_name;
   $("issued-code").textContent = r.code.slice(0, 3) + " " + r.code.slice(3);
-  $("issued-note").textContent = (r.emailed ? "Emailed to the store. " : `Not emailed: ${r.email_error} Give the store this code yourself. `) +
-    `Works once, on one TV, until ${when(r.expires_at)}.`;
+  $("issued-note").textContent = "Expires " + day(r.expires_at);
+  $("issued-error").textContent = r.emailed ? "" : `Not emailed: ${r.email_error}`;
 }
 
 $("add").addEventListener("submit", async (e) => {
@@ -67,10 +68,7 @@ $("add").addEventListener("submit", async (e) => {
 });
 
 // ---------- store list ----------
-function render({ merchants = [], email_ready }) {
-  $("email-state").textContent = email_ready
-    ? "Codes are emailed to the store automatically."
-    : "Email isn't set up yet: codes are shown here for you to pass on.";
+function render({ merchants = [] }) {
   const list = $("stores");
   list.replaceChildren();
   if (!merchants.length) { list.append(el("li", { className: "meta", textContent: "No stores yet." })); return; }
@@ -79,7 +77,7 @@ function render({ merchants = [], email_ready }) {
     const head = el("div", { className: "store-top" },
       el("div", {}, el("span", { className: "name", textContent: m.store_name }),
         m.disabled ? el("span", { className: "off", textContent: "OFF" }) : ""),
-      el("div", { className: "meta", textContent: `${m.email} · added ${when(m.created_at)} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"} activated` }));
+      el("div", { className: "meta", textContent: `${m.email} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"}` }));
     const actions = el("div", { className: "store-actions" },
       m.disabled ? "" : tvPicker(m),
       button(m.disabled ? "" : "New code", "small", async (row) => {
@@ -92,7 +90,7 @@ function render({ merchants = [], email_ready }) {
     const tvList = el("ul", { className: "tvs" });
     for (const d of tvs) {
       tvList.append(el("li", {},
-        el("span", { textContent: `${d.label || d.platform || "TV"}${d.disabled ? " (off)" : ""} · activated ${when(d.activated_at)} · last seen ${when(d.last_seen)}` }),
+        el("span", { textContent: `${d.label || d.platform || "TV"}${d.disabled ? " · off" : ""} · last seen ${d.last_seen ? day(d.last_seen) : "never"}` }),
         button(d.disabled ? "Switch on" : "Switch off", "small ghost", async () => {
           await call("set_device", { device_id: d.id, disabled: !d.disabled });
         })));

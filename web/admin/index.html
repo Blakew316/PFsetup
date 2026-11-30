@@ -14,7 +14,7 @@
 <main>
   <header class="top">
     <img src="../icons/icon-192.png" alt="" width="44" height="44">
-    <div><h1>PF Fireworks</h1><p class="sub">Stores &amp; activation codes</p></div>
+    <h1>PF Fireworks</h1>
     <button id="lock" type="button" class="ghost small" hidden>Lock</button>
   </header>
 
@@ -29,11 +29,10 @@
   <div id="app" hidden>
     <section class="card">
       <h2>Add a store</h2>
-      <p class="hint" id="email-state"></p>
       <form id="add">
         <label>Store name<input id="store" required maxlength="80" autocomplete="off"></label>
         <label>Merchant email<input id="email" type="email" required maxlength="254" autocomplete="off"></label>
-        <label><span>TV type <span class="hint-inline">· the email shows only this TV's install steps</span></span>
+        <label><span>TV type</span>
           <select id="tv" required>
           <option value="">Choose…</option>
           <option value="google">Google TV, Sony, TCL Google TV</option>
@@ -49,13 +48,13 @@
         <p class="issued-for" id="issued-for"></p>
         <p class="code" id="issued-code"></p>
         <p class="hint" id="issued-note"></p>
+        <p class="error" id="issued-error"></p>
       </div>
       <p class="error" id="add-error" role="alert"></p>
     </section>
 
     <section class="card">
       <h2>Stores</h2>
-      <p class="hint">Each code works once, on one TV, and expires after 7 days. Switching a store off stops all its TVs and cancels its unused codes.</p>
       <ul id="stores" class="stores"></ul>
     </section>
   </div>
