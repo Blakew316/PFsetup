@@ -263,24 +263,26 @@ revoke all on function public.pf_inventory_prune(text) from public, anon, authen
 grant execute on function public.pf_inventory_import(jsonb, text) to service_role;
 grant execute on function public.pf_inventory_prune(text) to service_role;
 
--- A CPU-limited database cancels one big delete, so the cleanup removes at most 1,000 stale rows a call and the
--- import tooling repeats it until a call removes nothing (applied as migration pf_inventory_prune_in_batches).
+-- The cleanup must finish inside the API's 8 s statement limit, even right after a large import leaves the table full
+-- of dead row versions: it removes at most 1,000 stale rows a call (the import tooling repeats it until a call removes
+-- nothing), finds them through the import_batch index, and compares the batch with the planner's row estimate of the
+-- table instead of a full count (applied as migrations pf_inventory_prune_in_batches and pf_inventory_prune_by_index).
 create index if not exists pf_inventory_by_batch on public.pf_inventory (import_batch);
 
 create or replace function public.pf_inventory_prune(p_batch text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare fresh int; untouched int; n int;
+declare fresh int; total real; n int;
 begin
   if coalesce(p_batch, '') = '' then raise exception 'batch required'; end if;
   select count(*) into fresh from public.pf_inventory where import_batch = p_batch;
-  select count(*) into untouched from public.pf_inventory
-    where origin = 'master' and edited_at is null and deleted_at is null;
-  if fresh < 1000 or fresh < 0.6 * untouched then
-    raise exception 'batch % brought % of % master rows; not pruning', p_batch, fresh, untouched;
+  select reltuples into total from pg_class where oid = 'public.pf_inventory'::regclass;
+  if fresh < 1000 or (total > 0 and fresh < 0.6 * total) then
+    raise exception 'batch % brought % of about % rows; not pruning', p_batch, fresh, total::int;
   end if;
   delete from public.pf_inventory where id in (
     select id from public.pf_inventory
-    where origin = 'master' and edited_at is null and deleted_at is null and import_batch is distinct from p_batch
+    where (import_batch is null or import_batch < p_batch or import_batch > p_batch)
+      and origin = 'master' and edited_at is null and deleted_at is null
     limit 1000);
   get diagnostics n = row_count;
   return jsonb_build_object('pruned', n, 'kept', fresh);
