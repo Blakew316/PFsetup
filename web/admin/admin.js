@@ -58,7 +58,7 @@ $("add").addEventListener("submit", async (e) => {
   const btn = e.submitter || $("add").querySelector("button");
   btn.disabled = true;
   try {
-    const r = await call("add_merchant", { store: $("store").value, email: $("email").value });
+    const r = await call("add_merchant", { store: $("store").value, email: $("email").value, tv: $("tv").value });
     showIssued(r);
     $("add").reset();
     render(await call("list"));
@@ -79,9 +79,12 @@ function render({ merchants = [], email_ready }) {
     const head = el("div", { className: "row" },
       el("div", {}, el("span", { className: "name", textContent: m.store_name }), " ",
         m.disabled ? el("span", { className: "off", textContent: "OFF" }) : "",
-        el("div", { className: "meta", textContent: `${m.email} · added ${when(m.created_at)} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"}` })),
+        el("div", { className: "meta", textContent: `${m.email} · added ${when(m.created_at)} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"} activated` })),
       el("div", { className: "actions" },
-        button(m.disabled ? "" : "New code", "small", async () => { showIssued(await call("new_code", { merchant_id: m.id })); }),
+        m.disabled ? "" : tvPicker(m),
+        button(m.disabled ? "" : "New code", "small", async (row) => {
+          showIssued(await call("new_code", { merchant_id: m.id, tv: row.querySelector("select").value }));
+        }),
         button(m.disabled ? "Switch on" : "Switch off", "small ghost", async () => {
           if (!m.disabled && !confirm(`Switch off ${m.store_name}? Its TVs stop working and unused codes are cancelled.`)) return;
           await call("set_merchant", { merchant_id: m.id, disabled: !m.disabled });
@@ -98,12 +101,21 @@ function render({ merchants = [], email_ready }) {
   }
 }
 
+/** The TV type for a store's next code (defaults to the type used last time). */
+function tvPicker(m) {
+  const s = el("select", { className: "small", title: "TV type for the next code" });
+  s.innerHTML = $("tv").innerHTML;
+  s.options[0].remove();
+  s.value = m.tv_type || "google";
+  return s;
+}
+
 function button(label, className, action) {
   if (!label) return "";
   const b = el("button", { type: "button", className, textContent: label });
   b.addEventListener("click", async () => {
     b.disabled = true;
-    try { await action(); render(await call("list")); }
+    try { await action(b.parentElement); render(await call("list")); }
     catch (e) { alert(e.message); }
     finally { b.disabled = false; }
   });

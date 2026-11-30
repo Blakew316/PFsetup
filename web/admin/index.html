@@ -29,6 +29,16 @@
       <form id="add">
         <label>Store name<input id="store" required maxlength="80" autocomplete="off"></label>
         <label>Merchant email<input id="email" type="email" required maxlength="254" autocomplete="off"></label>
+        <label>TV type <span class="hint-inline">(the email shows only this TV's install steps)</span>
+          <select id="tv" required>
+          <option value="">Choose…</option>
+          <option value="google">Google TV, Sony, TCL Google TV</option>
+          <option value="firetv">Fire TV (Insignia, Toshiba, Fire Stick)</option>
+          <option value="roku">Roku (incl. TCL / Insignia Roku TV)</option>
+          <option value="lg">LG</option>
+          <option value="samsung">Samsung</option>
+          <option value="browser">Other TV with a web browser</option>
+          </select></label>
         <button type="submit">Add store and send code</button>
       </form>
       <div class="issued" id="issued" hidden>

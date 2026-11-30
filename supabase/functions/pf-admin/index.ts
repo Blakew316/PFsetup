@@ -1,8 +1,8 @@
 // PF Fireworks admin: add stores, send activation codes, switch stores and TVs on or off.
 //
 // Every request needs the header x-pf-admin: <PF_ADMIN_KEY>. POST JSON {action, ...}:
-//   add_merchant {store, email}        -> new store + a 6-digit code, emailed to the store
-//   new_code {merchant_id}             -> another code for an existing store (e.g. a second TV), emailed
+//   add_merchant {store, email, tv}    -> new store + a 6-digit code, emailed with that TV type's install steps
+//   new_code {merchant_id, tv}         -> another code for an existing store (e.g. a second TV), emailed
 //   list                               -> stores with their TVs
 //   set_merchant {merchant_id, disabled}  /  set_device {device_id, disabled}
 // Codes work once and expire after 7 days. Email goes through Resend (RESEND_API_KEY, RESEND_FROM);
@@ -50,37 +50,146 @@ async function issueCode(merchantId: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-async function emailCode(to: string, store: string, code: string, expires: string) {
+const SITE = "https://blakew316.github.io/PFsetup/";
+const LOGO = SITE + "icons/icon-512.png";
+const TV_PAGE = SITE + "tv/";
+
+/** Install steps for one kind of TV: [title, steps (HTML), button label, button link]. */
+export const TV_TYPES: Record<string, { label: string; steps: string[]; button?: [string, string] }> = {
+  google: {
+    label: "Google TV, Sony or TCL Google TV",
+    steps: [
+      "On the TV, install the free <b>Downloader</b> app from the app store.",
+      "Go to <b>Settings › System › About</b> and click <b>Android TV OS build</b> 7 times.",
+      "Go to <b>Settings › Apps › Security &amp; restrictions › Unknown sources</b> and turn on <b>Downloader</b>.",
+      `Open Downloader, type this address and choose <b>Install</b>:<br><span style="color:#e7b866;word-break:break-all">${DOWNLOADS}pf-fireworks-android-tv.apk</span>`,
+    ],
+  },
+  firetv: {
+    label: "Fire TV (Insignia, Toshiba, Fire TV Stick)",
+    steps: [
+      "On the TV, install the free <b>Downloader</b> app from the Amazon Appstore.",
+      "Go to <b>Settings › My Fire TV › About</b> and click the device name 7 times.",
+      "Go to <b>Settings › My Fire TV › Developer options › Install unknown apps</b> and turn on <b>Downloader</b>.",
+      `Open Downloader, type this address and choose <b>Install</b>:<br><span style="color:#e7b866;word-break:break-all">${DOWNLOADS}pf-fireworks-android-tv.apk</span>`,
+    ],
+  },
+  roku: {
+    label: "Roku (Roku, TCL Roku TV, Insignia Roku TV)",
+    steps: [
+      "On the Roku remote press <b>Home ×3, Up ×2, Right, Left, Right, Left, Right</b>. Note the IP address shown, turn on the installer and set a password.",
+      "On a computer on the same Wi-Fi, download the app with the button below.",
+      "In the computer's browser open <b>http://</b><i>the TV's IP address</i>, sign in as <b>rokudev</b> with your password, choose <b>Upload</b>, pick the file, then <b>Install with zip</b>.",
+    ],
+    button: ["Download the Roku app", DOWNLOADS + "pf-fireworks-roku.zip"],
+  },
+  lg: {
+    label: "LG",
+    steps: [
+      "On the TV, open the <b>Web Browser</b> app.",
+      `Go to <b>blakew316.github.io/PFsetup/tv</b> and bookmark it (or set it as the home page).`,
+    ],
+    button: ["Open the TV app", TV_PAGE],
+  },
+  samsung: {
+    label: "Samsung",
+    steps: [
+      "On the TV, open the <b>Internet</b> app.",
+      `Go to <b>blakew316.github.io/PFsetup/tv</b> and add it to your bookmarks.`,
+    ],
+    button: ["Open the TV app", TV_PAGE],
+  },
+  browser: {
+    label: "Another smart TV with a web browser",
+    steps: [
+      "On the TV, open its web browser.",
+      `Go to <b>blakew316.github.io/PFsetup/tv</b> and bookmark it.`,
+    ],
+    button: ["Open the TV app", TV_PAGE],
+  },
+};
+
+// Branded email in the apps' night-sky look: a fireworks header (email/hero.jpg) with the app icon,
+// the icon's own near-black as the page colour, warm white text, gold for the code and the one action.
+// Tables, inline styles and bgcolor attributes so it holds up in Gmail, Apple Mail and Outlook.
+const FONT = `-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',Helvetica,Arial,sans-serif`;
+const HERO = SITE + "email/hero.jpg";
+const BG = "#0b0c12", PANEL = "#14151d", TEXT = "#f5f1e8", MUTED = "#a8a297", FAINT = "#6f6a62", GOLD = "#e7b866", RULE = "#23242d";
+
+function stepRow(n: number, title: string, body: string) {
+  return `<tr><td style="padding:26px 0;border-top:1px solid ${RULE}">
+    <div style="font-size:12px;font-weight:600;letter-spacing:2.4px;color:${GOLD}">STEP ${String(n).padStart(2, "0")}</div>
+    <div style="font-size:19px;line-height:1.3;font-weight:600;color:${TEXT};margin:8px 0 8px">${title}</div>
+    <div style="font-size:15px;line-height:1.6;color:${MUTED}">${body}</div>
+  </td></tr>`;
+}
+
+export function emailHtml(store: string, code: string, until: string, tv: string) {
+  const t = TV_TYPES[tv] ?? TV_TYPES.google;
+  const digits = code.split("").map((d) => `<span style="display:inline-block;width:0.62em">${d}</span>`);
+  const shown = digits.slice(0, 3).join("") + `<span style="display:inline-block;width:0.45em"></span>` + digits.slice(3).join("");
+  const steps = `<ol style="margin:0;padding-left:20px">${t.steps.map((s) =>
+      `<li style="margin:0 0 8px;padding-left:4px">${s.replace(/<b>/g, `<b style="color:${TEXT};font-weight:600">`)}</li>`).join("")}</ol>` +
+    (t.button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr>
+      <td bgcolor="${GOLD}" style="border-radius:999px;background:${GOLD}"><a href="${t.button[1]}" style="display:inline-block;padding:13px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#14110a;text-decoration:none">${t.button[0]}&nbsp;&rarr;</a></td>
+    </tr></table>` : "");
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+<body bgcolor="${BG}" style="margin:0;padding:0;background:${BG};-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden">Your activation code is ${code.slice(0, 3)} ${code.slice(3)}. Set up PF Fireworks on your TV in a few minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BG}" style="background:${BG}"><tr><td align="center" style="padding:0 0 48px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:${FONT};color:${TEXT}">
+  <tr><td><img src="${HERO}" width="600" alt="PF Fireworks" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>
+  <tr><td style="padding:8px 36px 0">
+    <div style="font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-0.3px;color:${TEXT}">Your store is ready for showtime.</div>
+    <div style="font-size:16px;line-height:1.55;color:${MUTED};margin-top:12px">${esc(store)} can now play the demo of any firework the moment it's scanned. Here's how to set up your ${esc(t.label)}.</div>
+  </td></tr>
+  <tr><td style="padding:32px 36px 34px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PANEL}" style="background:${PANEL};border:1px solid #3a3223;border-radius:18px"><tr><td align="center" style="padding:28px 16px 26px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:2.4px;color:${GOLD}">ACTIVATION CODE</div>
+      <div style="font-size:46px;line-height:1.15;font-weight:700;color:#f6dca6;margin:12px 0 10px;font-variant-numeric:tabular-nums">${shown}</div>
+      <div style="font-size:13px;color:${FAINT}">Single use &middot; one TV &middot; expires ${esc(until)}</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td style="padding:0 36px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${stepRow(1, "Install PF Fireworks", steps)}
+      ${stepRow(2, "Enter your code", "Open PF Fireworks on the TV and type the six digits with the remote. The TV is now yours: no USB stick, nothing else to set up.")}
+      ${stepRow(3, "Pair a phone", "Point any phone's camera at the code on the TV and tap the link. Then scan a firework's barcode, and its demo plays on the big screen.")}
+    </table>
+  </td></tr>
+  <tr><td style="padding:8px 36px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${RULE}"><tr>
+      <td width="40" style="padding-top:24px" valign="top"><img src="${LOGO}" width="28" height="28" alt="" style="display:block;border:0"></td>
+      <td style="padding-top:24px;font-size:12px;line-height:1.6;color:${FAINT}">
+        <span style="color:${MUTED};font-weight:600">PF Fireworks</span> &middot; Processor Freedom<br>
+        Need it on another TV? Ask PF Fireworks for a new code. Didn't expect this email? Ignore it; the code does nothing on its own.
+      </td></tr></table>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+/** Sends as "PF Fireworks <address from RESEND_FROM>", whatever name RESEND_FROM carries. */
+function sender(from: string) {
+  const addr = (from.match(/<([^>]+)>/)?.[1] ?? from).trim();
+  return `PF Fireworks <${addr}>`;
+}
+
+async function emailCode(to: string, store: string, code: string, expires: string, tv: string) {
   const key = Deno.env.get("RESEND_API_KEY"), from = Deno.env.get("RESEND_FROM");
   if (!key || !from) return { emailed: false, email_error: "Email isn't set up yet (RESEND_API_KEY / RESEND_FROM)." };
-  const until = new Date(expires).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const until = new Date(expires).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const t = TV_TYPES[tv] ?? TV_TYPES.google;
   const spaced = code.slice(0, 3) + " " + code.slice(3);
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;color:#1d1c1a">
-  <h2 style="margin:0 0 8px">PF Fireworks for ${esc(store)}</h2>
-  <p>Your activation code for one TV:</p>
-  <p style="font-size:36px;letter-spacing:6px;font-weight:bold;margin:8px 0">${spaced}</p>
-  <p style="color:#5f5b55">It works once and expires on ${until}. Need it on more TVs? Ask us for another code.</p>
-  <h3>1. Install the app on the TV</h3>
-  <ul>
-    <li><b>Google TV, Sony, TCL Google TV, Fire TV:</b> install the <b>Downloader</b> app, allow it to install apps, then open
-      <br><a href="${DOWNLOADS}pf-fireworks-android-tv.apk">${DOWNLOADS}pf-fireworks-android-tv.apk</a></li>
-    <li><b>Roku:</b> <a href="${DOWNLOADS}pf-fireworks-roku.zip">${DOWNLOADS}pf-fireworks-roku.zip</a></li>
-    <li><b>LG:</b> <a href="${DOWNLOADS}pf-fireworks-lg.ipk">${DOWNLOADS}pf-fireworks-lg.ipk</a></li>
-    <li><b>Samsung, or any TV with a web browser:</b> <a href="https://blakew316.github.io/PFsetup/tv/">blakew316.github.io/PFsetup/tv</a></li>
-  </ul>
-  <h3>2. Enter the code</h3>
-  <p>Open PF Fireworks on the TV and type the 6 digits with the remote.</p>
-  <h3>3. Connect a phone</h3>
-  <p>Scan the code on the TV with any phone's camera. Then scan a firework's barcode and its demo plays on the TV.</p>
-  <p style="color:#5f5b55;font-size:13px">Didn't expect this email? Ignore it; the code does nothing on its own.</p>
-</div>`;
-  const text = `PF Fireworks for ${store}\n\nActivation code: ${spaced} (works once, expires ${until})\n\n` +
-    `Install the app: ${DOWNLOADS} (Android/Fire TV .apk, Roku .zip, LG .ipk) or open https://blakew316.github.io/PFsetup/tv/ in the TV's browser.\n` +
-    `Open PF Fireworks on the TV, type the code with the remote, then scan the code on the TV with a phone.`;
+  const text = `PF Fireworks for ${store}\n\nYour activation code: ${spaced} (works once, on one TV, expires ${until})\n\n` +
+    `1. Install PF Fireworks on your ${t.label}:\n` + t.steps.map((s, i) => `   ${i + 1}) ${s.replace(/<br>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")}`).join("\n") +
+    (t.button ? `\n   ${t.button[0]}: ${t.button[1]}` : "") +
+    `\n2. Open PF Fireworks on the TV and type the 6 digits with the remote.\n3. Point a phone's camera at the code on the TV, then scan a firework's barcode.`;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [to], subject: `Your PF Fireworks activation code: ${spaced}`, html, text }),
+    body: JSON.stringify({ from: sender(from), to: [to], subject: `Your PF Fireworks activation code: ${spaced}`,
+      html: emailHtml(store, code, until, tv), text }),
   });
   if (res.ok) return { emailed: true };
   return { emailed: false, email_error: `Email failed (${res.status}): ${(await res.text()).slice(0, 200)}` };
@@ -102,23 +211,27 @@ Deno.serve(async (req) => {
   try {
     if (b.action === "add_merchant") {
       const store = String(b.store ?? "").trim().slice(0, 80), email = String(b.email ?? "").trim().toLowerCase();
+      const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : "";
+      if (!tv) return reply(400, { error: "Choose the store's TV type" });
       if (!store) return reply(400, { error: "Store name is required" });
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "That email address doesn't look right" });
-      const { data: m, error } = await db.from("pf_merchants").insert({ store_name: store, email }).select().single();
+      const { data: m, error } = await db.from("pf_merchants").insert({ store_name: store, email, tv_type: tv }).select().single();
       if (error) return reply(400, { error: error.message });
       const c = await issueCode(m.id);
-      return reply(200, { merchant: m, ...c, ...(await emailCode(email, store, c.code, c.expires_at)) });
+      return reply(200, { merchant: m, ...c, ...(await emailCode(email, store, c.code, c.expires_at, tv)) });
     }
     if (b.action === "new_code") {
       const { data: m } = await db.from("pf_merchants").select().eq("id", String(b.merchant_id ?? "")).maybeSingle();
       if (!m) return reply(404, { error: "No such store" });
       if (m.disabled) return reply(400, { error: "Switch the store on first" });
+      const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : (m.tv_type || "google");
+      if (tv !== m.tv_type) await db.from("pf_merchants").update({ tv_type: tv }).eq("id", m.id);
       const c = await issueCode(m.id);
-      return reply(200, { merchant: m, ...c, ...(await emailCode(m.email, m.store_name, c.code, c.expires_at)) });
+      return reply(200, { merchant: m, ...c, ...(await emailCode(m.email, m.store_name, c.code, c.expires_at, tv)) });
     }
     if (b.action === "list") {
       const { data, error } = await db.from("pf_merchants")
-        .select("id, store_name, email, disabled, created_at, pf_devices(id, platform, label, disabled, activated_at, last_seen)")
+        .select("id, store_name, email, tv_type, disabled, created_at, pf_devices(id, platform, label, disabled, activated_at, last_seen)")
         .order("created_at", { ascending: false });
       if (error) return reply(500, { error: error.message });
       return reply(200, { merchants: data, email_ready: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM")) });
