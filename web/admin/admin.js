@@ -76,19 +76,19 @@ function render({ merchants = [], email_ready }) {
   if (!merchants.length) { list.append(el("li", { className: "meta", textContent: "No stores yet." })); return; }
   for (const m of merchants) {
     const tvs = m.pf_devices || [];
-    const head = el("div", { className: "row" },
-      el("div", {}, el("span", { className: "name", textContent: m.store_name }), " ",
-        m.disabled ? el("span", { className: "off", textContent: "OFF" }) : "",
-        el("div", { className: "meta", textContent: `${m.email} · added ${when(m.created_at)} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"} activated` })),
-      el("div", { className: "actions" },
-        m.disabled ? "" : tvPicker(m),
-        button(m.disabled ? "" : "New code", "small", async (row) => {
-          showIssued(await call("new_code", { merchant_id: m.id, tv: row.querySelector("select").value }));
-        }),
-        button(m.disabled ? "Switch on" : "Switch off", "small ghost", async () => {
-          if (!m.disabled && !confirm(`Switch off ${m.store_name}? Its TVs stop working and unused codes are cancelled.`)) return;
-          await call("set_merchant", { merchant_id: m.id, disabled: !m.disabled });
-        })));
+    const head = el("div", { className: "store-top" },
+      el("div", {}, el("span", { className: "name", textContent: m.store_name }),
+        m.disabled ? el("span", { className: "off", textContent: "OFF" }) : ""),
+      el("div", { className: "meta", textContent: `${m.email} · added ${when(m.created_at)} · ${tvs.length} TV${tvs.length === 1 ? "" : "s"} activated` }));
+    const actions = el("div", { className: "store-actions" },
+      m.disabled ? "" : tvPicker(m),
+      button(m.disabled ? "" : "New code", "small", async (row) => {
+        showIssued(await call("new_code", { merchant_id: m.id, tv: row.querySelector("select").value }));
+      }),
+      button(m.disabled ? "Switch on" : "Switch off", "small ghost", async () => {
+        if (!m.disabled && !confirm(`Switch off ${m.store_name}? Its TVs stop working and unused codes are cancelled.`)) return;
+        await call("set_merchant", { merchant_id: m.id, disabled: !m.disabled });
+      }));
     const tvList = el("ul", { className: "tvs" });
     for (const d of tvs) {
       tvList.append(el("li", {},
@@ -97,13 +97,13 @@ function render({ merchants = [], email_ready }) {
           await call("set_device", { device_id: d.id, disabled: !d.disabled });
         })));
     }
-    list.append(el("li", {}, head, tvs.length ? tvList : ""));
+    list.append(el("li", {}, head, actions, tvs.length ? tvList : ""));
   }
 }
 
 /** The TV type for a store's next code (defaults to the type used last time). */
 function tvPicker(m) {
-  const s = el("select", { className: "small", title: "TV type for the next code" });
+  const s = el("select", { title: "TV type for the next code" });
   s.innerHTML = $("tv").innerHTML;
   s.options[0].remove();
   s.value = m.tv_type || "google";
