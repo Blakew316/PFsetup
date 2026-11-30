@@ -1,7 +1,8 @@
-// PF Fireworks admin page: log in (email + password, Supabase Auth), add stores (which emails them a
-// one-time TV activation code), give a store another code, switch stores or TVs off, and search or
-// filter the stores. Talks to Supabase Auth and the pf-admin edge function only.
-// The session lives in this tab (sessionStorage); Log out ends it.
+// PF Fireworks admin page, part 1 of 4: shared helpers, the Supabase Auth session, log in / log out,
+// the sidebar that switches workspaces, confirmations and toasts, and the fireworks video.
+// merchants.js, inventory.js and editor.js add the workspaces; editor.js starts the page.
+// Talks to Supabase Auth and the pf-admin edge function only. The session lives in this tab
+// (sessionStorage); Log out ends it.
 "use strict";
 
 const SUPABASE = "https://huwcrbkplpudpsfczbyg.supabase.co";
@@ -9,53 +10,49 @@ const API = SUPABASE + "/functions/v1/pf-admin";
 const AUTH = SUPABASE + "/auth/v1";
 const PUBLIC_KEY = "sb_publishable_exFUL5voOBa-XERzwFLkqg_DKEydcc3";
 const SESSION_KEY = "pf.admin.session";
+const VIEW_KEY = "pf.admin.view";
+const INVENTORY_KEY = "pf.admin.inventory";
 const ONLINE_MS = 15 * 60 * 1000; // TVs check in every 5 minutes; seen in the last 15 = online
+const SVG = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
-  n.append(...kids.filter((k) => k !== "" && k != null));
+  n.append(...kids.filter((k) => k !== "" && k != null && k !== false));
   return n;
 };
-
-// One row per TV brand / model line; each maps to the install steps it needs (the server's TV types).
-const TVS = [
-  ["samsung", "Samsung", "samsung"],
-  ["lg", "LG", "lg"],
-  ["sony", "Sony", "google"],
-  ["tcl-google", "TCL Google TV", "google"],
-  ["tcl-roku", "TCL Roku TV", "roku"],
-  ["insignia-fire", "Insignia Fire TV", "firetv"],
-  ["insignia-roku", "Insignia Roku TV", "roku"],
-  ["toshiba-fire", "Toshiba Fire TV", "firetv"],
-  ["hisense-google", "Hisense Google TV", "google"],
-  ["hisense-roku", "Hisense Roku TV", "roku"],
-  ["roku", "Roku stick or box", "roku"],
-  ["firestick", "Fire TV Stick", "firetv"],
-  ["googletv", "Google TV Streamer / Chromecast", "google"],
-  ["other", "Other TV with a web browser", "browser"],
-];
-const tvKey = (brand) => (TVS.find((t) => t[0] === brand) || [])[2] || "";
-const tvLabel = (brand) => (TVS.find((t) => t[0] === brand) || [])[1] || "";
-/** The brand a store was set up with (older stores only know the install type). */
-const storeBrand = (m) => (TVS.find((t) => t[0] === m.tv_brand) || TVS.find((t) => t[2] === (m.tv_type || "google")) || TVS[0])[0];
-
-function tvOptions(select, placeholder, placeholderSelectable = false) {
-  const options = TVS.map(([value, label]) => el("option", { value, textContent: label }));
-  if (placeholder) options.unshift(el("option", { value: "", textContent: placeholder, disabled: !placeholderSelectable, defaultSelected: true }));
-  select.replaceChildren(...options);
+/** One of the page's SF Symbols-style glyphs (the sprite at the top of index.html). */
+function icon(name) {
+  const s = document.createElementNS(SVG, "svg");
+  s.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", "#i-" + name);
+  s.append(use);
+  return s;
 }
-tvOptions($("tv"), "TV type");
-tvOptions($("f-tv"), "All TVs", true);
+const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+const store = {
+  get(key) { try { return JSON.parse(sessionStorage.getItem(key) || "null"); } catch { return null; } },
+  set(key, value) { try { value == null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+};
 
 // ---------- session (Supabase Auth) ----------
-let session = null; // { access_token, refresh_token, expires_at (seconds) }
-try { session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null"); } catch { session = null; }
+let session = store.get(SESSION_KEY); // { access_token, refresh_token, expires_at (seconds) }
 
 function saveSession(s) {
   session = s ? { access_token: s.access_token, refresh_token: s.refresh_token,
     expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600) } : null;
-  try { session ? sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) : sessionStorage.removeItem(SESSION_KEY); } catch { /* private mode */ }
+  store.set(SESSION_KEY, session);
+}
+
+/** The signed-in email, read from the access token (display only; the server checks the token itself). */
+function signedInEmail() {
+  try {
+    const part = session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return String(JSON.parse(atob(part)).email || "");
+  } catch { return ""; }
 }
 
 async function auth(path, body, token) {
@@ -89,11 +86,17 @@ async function call(action, body = {}, retried = false) {
 
 // ---------- log in / log out ----------
 function showLogin(message = "") {
-  $("app").hidden = true;
-  $("tools").hidden = true;
-  $("logout").hidden = true;
+  closeSheetNow();
+  hideSelbar();
+  hideToast();
+  resetInventory();
+  $("shell").hidden = true;
+  document.body.classList.remove("is-signed-in");
+  $("top").hidden = false;
+  $("login-main").hidden = false;
   $("login-view").hidden = false;
   $("login-error").textContent = message;
+  document.title = "PF Fireworks Admin";
 }
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -113,33 +116,29 @@ async function openApp() {
   try {
     const data = await call("list");
     $("login-view").hidden = true;
-    $("app").hidden = false;
-    $("tools").hidden = false;
-    $("logout").hidden = false;
+    $("login-main").hidden = true;
+    $("top").hidden = true;
+    $("shell").hidden = false;
+    document.body.classList.add("is-signed-in");
+    const email = signedInEmail();
+    $("me-email").textContent = email;
+    $("me-initial").textContent = (email.match(/[a-z0-9]/i) || ["A"])[0].toUpperCase();
     render(data);
+    setView(startView(), "replace");
+    loadStats(); // the Inventory tile shows the item count
   } catch (e) {
     if (e.status === 401 || e.status === 403) saveSession(null);
     showLogin(e.status === 401 ? "" : e.message);
   }
 }
 
-$("logout").addEventListener("click", () => {
+function logOut() {
   const token = session && session.access_token;
   saveSession(null);
   if (token) auth("/logout", {}, token).catch(() => {});
   showLogin();
-});
-
-// ---------- add a store ----------
-const day = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
-
-function showIssued(r) {
-  $("issued").hidden = false;
-  $("issued-for").textContent = r.merchant.store_name;
-  $("issued-code").textContent = r.code.slice(0, 3) + " " + r.code.slice(3);
-  $("issued-note").textContent = "Expires " + day(r.expires_at);
-  $("issued-error").textContent = r.emailed ? "" : `Not emailed: ${r.email_error}`;
 }
+for (const b of document.querySelectorAll("[data-logout]")) b.addEventListener("click", logOut);
 
 /** A request failed: a lost session goes back to log in; anything else is shown. */
 function failed(err, show) {
@@ -151,120 +150,102 @@ function failed(err, show) {
   show(err.message);
 }
 
-$("add").addEventListener("submit", async (e) => {
+// ---------- workspaces: the sidebar tiles (a tab bar on phones) ----------
+const VIEWS = ["merchants", "inventory"];
+let view = "merchants";
+
+function startView() {
+  const fromHash = location.hash.slice(1);
+  if (VIEWS.includes(fromHash)) return fromHash;
+  const saved = store.get(VIEW_KEY);
+  return VIEWS.includes(saved) ? saved : "merchants";
+}
+
+/** Shows one workspace. history: "push" adds a Back step, "replace" just records it, "none" leaves the URL. */
+function setView(next, history = "none") {
+  view = VIEWS.includes(next) ? next : "merchants";
+  for (const name of VIEWS) {
+    const on = name === view;
+    $("view-" + name).hidden = !on;
+    const tab = $("tab-" + name);
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  store.set(VIEW_KEY, view);
+  if (history !== "none" && location.hash !== "#" + view) {
+    window.history[history === "push" ? "pushState" : "replaceState"](null, "", "#" + view);
+  }
+  document.title = (view === "inventory" ? "Inventory" : "Merchants") + " · PF Fireworks Admin";
+  if (view === "inventory") showInventory();
+  else hideSelbar();
+}
+
+for (const tab of document.querySelectorAll(".tile")) {
+  tab.addEventListener("click", () => {
+    if (tab.dataset.view !== view) { setView(tab.dataset.view, "push"); window.scrollTo(0, 0); }
+  });
+}
+// Arrow keys move between the tiles, like any tab list.
+document.querySelector(".tiles").addEventListener("keydown", (e) => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
   e.preventDefault();
-  $("add-error").textContent = "";
-  const btn = $("add").querySelector("button");
-  btn.disabled = true;
-  try {
-    const brand = $("tv").value;
-    const r = await call("add_merchant", { store: $("store").value, email: $("email").value, tv: tvKey(brand), brand });
-    showIssued(r);
-    $("add").reset();
-    render(await call("list"));
-  } catch (err) { failed(err, (msg) => { $("add-error").textContent = msg; }); }
-  finally { btn.disabled = false; }
+  const tabs = [...document.querySelectorAll(".tile")];
+  const next = tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length];
+  next.focus();
+  next.click();
 });
+window.addEventListener("popstate", () => { if (!$("shell").hidden) setView(startView()); });
 
-// ---------- stores: status, search and filters ----------
-const online = (d) => !d.disabled && Boolean(d.last_seen) && Date.now() - Date.parse(d.last_seen) < ONLINE_MS;
-const storeStatus = (m) => (m.disabled ? "off" : (m.pf_devices || []).some(online) ? "online" : "offline");
-
-/** "Online", "seen 12 min ago", "seen 3 h ago", "seen yesterday", "seen Nov 28" or "not seen yet". */
-function lastSeen(d) {
-  if (d.disabled) return "off";
-  if (!d.last_seen) return "not seen yet";
-  const ms = Date.now() - Date.parse(d.last_seen);
-  if (ms < ONLINE_MS) return "Online";
-  const mins = Math.round(ms / 60000);
-  if (mins < 60) return `seen ${mins} min ago`;
-  if (mins < 24 * 60) return `seen ${Math.round(mins / 60)} h ago`;
-  const then = new Date(d.last_seen);
-  const days = Math.round((new Date(new Date().toDateString()) - new Date(then.toDateString())) / 86_400_000);
-  return days === 1 ? "seen yesterday" : "seen " + then.toLocaleDateString([], { month: "short", day: "numeric" });
-}
-
-let lastData = { merchants: [] };
-
-function matches(m) {
-  const q = $("q").value.trim().toLowerCase();
-  const tv = $("f-tv").value, status = $("f-status").value;
-  if (q && ![m.store_name, m.email, tvLabel(storeBrand(m))].some((s) => String(s || "").toLowerCase().includes(q))) return false;
-  if (tv && storeBrand(m) !== tv) return false;
-  if (status && storeStatus(m) !== status) return false;
-  return true;
-}
-
-for (const id of ["q", "f-tv", "f-status"]) {
-  $(id).addEventListener("input", () => {
-    $("f-tv").classList.toggle("active", Boolean($("f-tv").value));
-    $("f-status").classList.toggle("active", Boolean($("f-status").value));
-    render(lastData);
+// ---------- alerts and toasts ----------
+/** A macOS-style confirmation. Resolves true for the main button, false for Cancel or Escape. */
+function ask({ title, message = "", ok = "OK", cancel = "Cancel", destructive = false }) {
+  return new Promise((resolve) => {
+    const dialog = $("alert"), okBtn = $("alert-ok"), cancelBtn = $("alert-cancel");
+    $("alert-title").textContent = title;
+    $("alert-msg").textContent = message;
+    $("alert-msg").hidden = !message;
+    okBtn.textContent = ok;
+    cancelBtn.textContent = cancel;
+    okBtn.classList.toggle("is-destructive", destructive);
+    const finish = (answer) => {
+      okBtn.removeEventListener("click", yes);
+      cancelBtn.removeEventListener("click", no);
+      dialog.removeEventListener("cancel", esc);
+      if (dialog.open) dialog.close();
+      resolve(answer);
+    };
+    const yes = () => finish(true), no = () => finish(false), esc = (e) => { e.preventDefault(); finish(false); };
+    okBtn.addEventListener("click", yes);
+    cancelBtn.addEventListener("click", no);
+    dialog.addEventListener("cancel", esc);
+    dialog.showModal();
+    (destructive ? cancelBtn : okBtn).focus(); // the safe choice is the default for anything destructive
   });
 }
 
-function render(data) {
-  lastData = data;
-  const all = data.merchants || [];
-  const shown = all.filter(matches);
-  const list = $("stores");
-  list.replaceChildren();
-  if (!shown.length) {
-    list.append(el("li", { className: "empty", textContent: all.length ? "No stores match." : "No stores yet." }));
-    return;
-  }
-  for (const m of shown) {
-    const tvs = m.pf_devices || [];
-    const status = storeStatus(m);
-    const who = el("div", { className: "who" },
-      el("div", { className: "name" },
-        el("i", { className: "status is-" + status, title: status === "online" ? "Online" : status === "off" ? "Switched off" : "Offline" }),
-        m.store_name, m.disabled ? el("span", { className: "off", textContent: "Off" }) : ""),
-      el("div", { className: "meta", textContent: m.email }));
-    const picker = m.disabled ? null : tvPicker(m);
-    const actions = el("div", { className: "actions" },
-      picker,
-      picker ? button("New code", "primary", async () => {
-        showIssued(await call("new_code", { merchant_id: m.id, tv: tvKey(picker.value), brand: picker.value }));
-      }) : "",
-      button(m.disabled ? "Switch on" : "Switch off", m.disabled ? "" : "plain", async () => {
-        if (!m.disabled && !confirm(`Switch off ${m.store_name}? Its TVs stop working and unused codes are cancelled.`)) return;
-        await call("set_merchant", { merchant_id: m.id, disabled: !m.disabled });
-      }));
-    const chips = tvs.length ? el("div", { className: "tvs" }, ...tvs.map((d) =>
-      el("span", { className: "chip" + (d.disabled ? " is-off" : online(d) ? "" : " is-offline") },
-        el("i", { className: "dot" }),
-        `${d.label || d.platform || "TV"} · ${lastSeen(d)}`,
-        button(d.disabled ? "Switch on" : "Switch off", "", async () => {
-          await call("set_device", { device_id: d.id, disabled: !d.disabled });
-        })))) : "";
-    list.append(el("li", {}, el("div", { className: "store" }, who, actions), chips));
-  }
+let toastTimer = 0;
+/** A short message at the bottom, optionally with one action (Undo). */
+function toast(text, actionLabel = null, action = null, ms = 6000) {
+  const t = $("toast"), b = $("toast-action");
+  $("toast-text").textContent = text;
+  b.hidden = !actionLabel;
+  b.textContent = actionLabel || "";
+  b.onclick = actionLabel ? async () => {
+    hideToast();
+    try { await action(); } catch (e) { failed(e, (msg) => toast(msg)); }
+  } : null;
+  const fresh = t.hidden;
+  t.hidden = false;
+  if (fresh) { t.style.animation = "none"; void t.offsetWidth; t.style.animation = ""; }
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, ms);
 }
 
-/** The TV for a store's next code, preselected to the one picked last time. */
-function tvPicker(m) {
-  const s = el("select", { title: "TV for the next code" });
-  tvOptions(s);
-  s.value = storeBrand(m);
-  return s;
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("toast").hidden = true;
 }
-
-function button(label, className, action) {
-  const b = el("button", { type: "button", className, textContent: label });
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    try { await action(); render(await call("list")); }
-    catch (e) { failed(e, (msg) => alert(msg)); }
-    finally { b.disabled = false; }
-  });
-  return b;
-}
-
-// Keep the list (and Online / Offline) current while the page is open.
-setInterval(() => {
-  if (!$("app").hidden && document.visibilityState === "visible") call("list").then(render).catch(() => {});
-}, 60_000);
 
 // ---------- the fireworks behind the page ----------
 // iPhones in Low Power Mode hold back autoplay: start the video with the first tap or key instead,
@@ -274,6 +255,3 @@ const playBackdrop = () => {
   if (backdropVideo.paused && document.visibilityState === "visible") backdropVideo.play().catch(() => {});
 };
 for (const type of ["pointerup", "keydown", "visibilitychange"]) document.addEventListener(type, playBackdrop);
-
-// ---------- start ----------
-if (session) openApp(); else showLogin();

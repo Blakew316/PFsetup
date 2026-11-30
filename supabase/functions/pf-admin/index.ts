@@ -6,6 +6,9 @@
 //   new_code {merchant_id, tv, brand}      -> another code for an existing store (e.g. a second TV), emailed
 //   list                                   -> stores with their TVs
 //   set_merchant {merchant_id, disabled}  /  set_device {device_id, disabled}
+//   inventory_stats; inventory_list {q, market, type, has, sort, dir, per, page, export?}; inventory_get {id};
+//   inventory_save {id?, item}; inventory_delete {ids}; inventory_restore {ids}
+//   (the private product inventory, pf_inventory; deleting hides an item and Undo brings it back)
 // Admin accounts are created in the Supabase dashboard (Authentication) and given access by adding
 // their user id to the pf_admins table; this function never creates accounts.
 // Codes work once and expire after 7 days. Email goes through Resend (RESEND_API_KEY, RESEND_FROM);
@@ -190,6 +193,131 @@ async function emailCode(to: string, store: string, code: string, expires: strin
   return { emailed: false, email_error: `Email failed (${res.status}): ${(await res.text()).slice(0, 200)}` };
 }
 
+// ---- inventory: every product of the master file (private; carries supplier costs)
+const INV_TEXT = ["brand", "name", "market", "type", "category", "item_number", "barcode", "more_barcodes", "store_skus",
+  "duration", "effects", "case_pack", "terms", "price_list", "all_quotes", "wholesale_seller", "demo_video", "more_videos",
+  "possible_video", "product_page", "image", "prices_by_store", "sources", "description"];
+const INV_INT = ["shots", "units_per_case", "stores_selling"];
+const INV_MONEY = ["your_cost_case", "wholesale_case", "shelf_low", "shelf_median", "shelf_high"];
+const INV_LINKS = ["demo_video", "possible_video", "product_page", "image"];
+const INV_LIST = "id, brand, name, market, type, item_number, barcode, shots, units_per_case, your_cost_case, shelf_median, " +
+  "demo_video, image, stores_selling, origin, edited_at, updated_at";
+const INV_EXPORT = "brand, name, market, type, category, item_number, barcode, more_barcodes, store_skus, shots, duration, effects, " +
+  "case_pack, units_per_case, your_cost_case, terms, price_list, wholesale_case, wholesale_seller, shelf_low, shelf_median, " +
+  "shelf_high, demo_video, more_videos, product_page, image, stores_selling, description, origin, edited_at";
+// List orders. Each one reads an index (see the pf_inventory migration); id breaks ties so pages never overlap.
+// A descending order on a column that is never empty puts nulls first: that is the index read backwards.
+// brand_sort / name_sort are generated columns: brandless items and blank names sort last.
+const INV_SORT: Record<string, { cols: string[]; nullable: boolean; asc: boolean }> = {
+  brand: { cols: ["brand_sort", "name_sort"], nullable: true, asc: true },
+  name: { cols: ["name_sort"], nullable: true, asc: true },
+  recent: { cols: ["updated_at"], nullable: false, asc: false },
+  price: { cols: ["shelf_median"], nullable: true, asc: false },
+  cost: { cols: ["your_cost_case"], nullable: true, asc: false },
+};
+const INV_PER = [25, 50, 100];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An item from the editor, cleaned: known fields only, numbers parsed, links must be web addresses. */
+// deno-lint-ignore no-explicit-any
+function inventoryItem(raw: any): Record<string, unknown> | string {
+  const item: Record<string, unknown> = {};
+  for (const k of INV_TEXT) {
+    if (raw?.[k] === undefined) continue;
+    const v = String(raw[k] ?? "").trim().slice(0, k === "description" ? 2000 : 600);
+    if (INV_LINKS.includes(k) && v && !/^https?:\/\//i.test(v)) return `${k.replace("_", " ")} must be a web address`;
+    item[k] = v;
+  }
+  for (const k of INV_INT) {
+    if (raw?.[k] === undefined) continue;
+    const v = String(raw[k] ?? "").trim();
+    if (v && !/^\d{1,5}$/.test(v)) return `${k.replace(/_/g, " ")} must be a whole number`;
+    item[k] = v ? Number(v) : null;
+  }
+  for (const k of INV_MONEY) {
+    if (raw?.[k] === undefined) continue;
+    const v = String(raw[k] ?? "").replace(/[$,\s]/g, "");
+    if (v && !/^\d{1,6}(\.\d{1,2})?$/.test(v)) return `${k.replace(/_/g, " ")} must be a price like 12.99`;
+    item[k] = v ? Number(v) : null;
+  }
+  if ("name" in item && !item.name) return "The item needs a name";
+  return item;
+}
+
+// deno-lint-ignore no-explicit-any
+async function inventory(b: any): Promise<Response | null> {
+  if (b.action === "inventory_stats") {
+    const { data, error } = await db.rpc("pf_inventory_stats");
+    return error ? reply(500, { error: error.message }) : reply(200, data);
+  }
+  if (b.action === "inventory_list") {
+    // export: the same list, 1,000 rows at a time with every column worth a spreadsheet, at most 20 pages.
+    const exporting = b.export === true;
+    const per = exporting ? 1000 : INV_PER.includes(Number(b.per)) ? Number(b.per) : 50;
+    const page = Math.max(0, Math.min(exporting ? 19 : 5000, Math.floor(Number(b.page)) || 0));
+    // "estimated": an exact count for short lists, the planner's estimate for long ones (a full count is slow here).
+    let q = db.from("pf_inventory").select(exporting ? INV_EXPORT : INV_LIST, { count: "estimated" }).is("deleted_at", null);
+    const text = String(b.q ?? "").replace(/[,()*%\\"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (/^\d{8,14}$/.test(text)) q = q.or(`barcode.eq.${text},more_barcodes.ilike.%${text}%`);
+    else if (text) q = q.or(`name.ilike.%${text}%,brand.ilike.%${text}%,item_number.ilike.%${text}%,store_skus.ilike.%${text}%`);
+    if (b.market) q = q.eq("market", String(b.market));
+    if (b.type) q = q.eq("type", String(b.type));
+    const has = String(b.has ?? "");
+    if (has === "video") q = q.neq("demo_video", "");
+    if (has === "no_video") q = q.eq("demo_video", "");
+    if (has === "barcode") q = q.neq("barcode", "");
+    if (has === "no_barcode") q = q.eq("barcode", "");
+    if (has === "cost") q = q.not("your_cost_case", "is", null);
+    if (has === "no_cost") q = q.is("your_cost_case", null);
+    if (has === "price") q = q.not("shelf_median", "is", null);
+    if (has === "no_price") q = q.is("shelf_median", null);
+    if (has === "edited") q = q.not("edited_at", "is", null);
+    if (has === "added") q = q.eq("origin", "admin").not("edited_at", "is", null);
+    const sort = INV_SORT[String(b.sort)] ?? INV_SORT.brand;
+    const asc = b.dir === "asc" ? true : b.dir === "desc" ? false : sort.asc;
+    for (const col of [...sort.cols, "id"]) {
+      q = q.order(col, { ascending: asc, nullsFirst: sort.nullable && col !== "id" ? false : !asc });
+    }
+    const { data, error, count } = await q.range(page * per, page * per + per - 1);
+    if (error) return reply(500, { error: error.message });
+    return reply(200, { items: data, total: count ?? 0, page, per, sort: Object.keys(INV_SORT).find((k) => INV_SORT[k] === sort), dir: asc ? "asc" : "desc" });
+  }
+  if (b.action === "inventory_get") {
+    if (!UUID.test(String(b.id ?? ""))) return reply(404, { error: "No such item" });
+    const { data, error } = await db.from("pf_inventory").select("*").eq("id", String(b.id)).is("deleted_at", null).maybeSingle();
+    if (error) return reply(500, { error: error.message });
+    return data ? reply(200, { item: data }) : reply(404, { error: "No such item" });
+  }
+  if (b.action === "inventory_save") {
+    const item = inventoryItem(b.item);
+    if (typeof item === "string") return reply(400, { error: item });
+    const now = new Date().toISOString();
+    if (b.id) {
+      if (!UUID.test(String(b.id))) return reply(404, { error: "No such item" });
+      const { data, error } = await db.from("pf_inventory").update({ ...item, edited_at: now, updated_at: now })
+        .eq("id", String(b.id)).is("deleted_at", null).select().maybeSingle();
+      if (error) return reply(400, { error: error.message });
+      return data ? reply(200, { item: data }) : reply(404, { error: "No such item" });
+    }
+    if (!item.name) return reply(400, { error: "The item needs a name" });
+    const { data, error } = await db.from("pf_inventory").insert({ ...item, origin: "admin", edited_at: now }).select().single();
+    return error ? reply(400, { error: error.message }) : reply(200, { item: data });
+  }
+  if (b.action === "inventory_delete" || b.action === "inventory_restore") {
+    // Deleting hides the item (the master import never brings it back); restoring is the Undo.
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : [b.id]).map((x: unknown) => String(x ?? "")))].filter((x) => UUID.test(x));
+    if (!ids.length) return reply(400, { error: "Pick at least one item" });
+    if (ids.length > 100) return reply(400, { error: "At most 100 items at a time" });
+    const now = new Date().toISOString();
+    const del = b.action === "inventory_delete";
+    let q = db.from("pf_inventory").update(del ? { deleted_at: now, updated_at: now } : { deleted_at: null, updated_at: now }).in("id", ids);
+    q = del ? q.is("deleted_at", null) : q.not("deleted_at", "is", null);
+    const { data, error } = await q.select("id");
+    return error ? reply(400, { error: error.message }) : reply(200, { ok: true, count: data?.length ?? 0 });
+  }
+  return null;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Who is calling: "none" (no valid Supabase Auth access token), "user" (signed in, not an admin) or "admin". */
@@ -220,6 +348,10 @@ Deno.serve(async (req) => {
   }
 
   try {
+    if (String(b.action ?? "").startsWith("inventory_")) {
+      const res = await inventory(b);
+      if (res) return res;
+    }
     if (b.action === "add_merchant") {
       const store = String(b.store ?? "").trim().slice(0, 80), email = String(b.email ?? "").trim().toLowerCase();
       const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : "";
