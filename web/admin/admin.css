@@ -17,7 +17,7 @@ body { margin: 0; min-height: 100vh; color: var(--label); background: #07080c;
 [hidden] { display: none !important; }
 .backdrop { position: fixed; inset: 0; z-index: -1; background: #07080c url("bg.jpg") center 38% / cover no-repeat; }
 .backdrop video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.backdrop video::-webkit-media-controls-start-playback-button { display: none; -webkit-appearance: none; } /* iPhone: no play button over the fireworks */
+.backdrop video::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; } /* iPhone: no play button over the fireworks */
 .backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 8, 12, 0.3), rgba(7, 8, 12, 0.72)); }
 
 /* Liquid Glass: blurred, saturated backdrop, a soft shadow, and a light rim that is brightest at the top-left. */
