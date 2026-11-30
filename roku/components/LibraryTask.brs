@@ -6,6 +6,7 @@ sub watch()
     port = CreateObject("roMessagePort")
     fs = CreateObject("roFileSystem")
     fs.SetMessagePort(port)
+    m.top.observeField("quit", port) ' set when the TV is switched off: end the thread
     last = ""
     while true
         lib = findLibrary(fs)
@@ -15,7 +16,8 @@ sub watch()
             m.top.library = lib
         end if
         ' a drive event, or a slow re-check in case one was missed
-        wait(10000, port)
+        msg = wait(10000, port)
+        if type(msg) = "roSGNodeEvent" and msg.getField() = "quit" then return
     end while
 end sub
 

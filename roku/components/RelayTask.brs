@@ -7,6 +7,7 @@ sub talk()
     key = "sb_publishable_exFUL5voOBa-XERzwFLkqg_DKEydcc3" ' public client key (same as the website)
     port = CreateObject("roMessagePort")
     m.top.observeField("outbox", port)
+    m.top.observeField("quit", port) ' set when the TV is switched off: end the thread
     clock = CreateObject("roTimespan")
     after = -1            ' -1: first ask for the current position, so old scans aren't replayed
     poll = invalid
@@ -45,6 +46,8 @@ sub talk()
             else
                 sending.Delete(id.toStr())
             end if
+        else if kind = "roSGNodeEvent" and msg.getField() = "quit"
+            return
         else if kind = "roSGNodeEvent" and msg.getField() = "outbox"
             out = msg.getData()
             send = transfer(base + "/realtime/v1/api/broadcast", key, port)

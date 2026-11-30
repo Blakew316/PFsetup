@@ -441,6 +441,14 @@
       if (r.status === 401) {
         try { localStorage.removeItem("pf.tv.token"); } catch (e) { /* ignore */ }
         if (ws) { ws.onclose = null; ws.close(); }
+        // Forget the phone pairing too: a phone paired before must not control this TV once it is
+        // activated again (possibly for another store). A new room means a new pairing code.
+        room = randomHex(16);
+        save("pf.tv.room", room);
+        topic = "realtime:pf-pair-" + room;
+        paired = false;
+        save("pf.tv.paired", "0");
+        drawQr();
         backToIdle();
         showActivation("This TV was switched off. Enter a new code to use it again.");
       } else if (r.status === 200 && r.data.store) {

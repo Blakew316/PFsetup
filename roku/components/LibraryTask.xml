@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Finds the PF Fireworks drive on any USB volume and lists its demos. Watches for the
-     drive being plugged in or out and reports a new library each time. -->
+<!-- Finds the (optional) PF Fireworks drive on any USB volume and lists its demos. Watches for
+     the drive being plugged in or out and reports a new library each time. The channel works
+     without a drive: scans then play the shared catalogue's demo the phone sends along. -->
 <component name="LibraryTask" extends="Task">
     <interface>
         <field id="library" type="assocarray" alwaysNotify="true"/>
+        <field id="quit" type="boolean" alwaysNotify="true"/>
     </interface>
     <script type="text/brightscript" uri="pkg:/source/Match.brs"/>
     <script type="text/brightscript" uri="LibraryTask.brs"/>
