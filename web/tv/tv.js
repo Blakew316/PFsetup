@@ -17,6 +17,9 @@
     relayKey: "sb_publishable_exFUL5voOBa-XERzwFLkqg_DKEydcc3",
     catalogFileUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/storage/v1/object/public/pf-catalog/catalog.json",
     phoneAppUrl: "https://blakew316.github.io/PFsetup/",
+    activateUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-activate",
+    deviceUrl: "https://huwcrbkplpudpsfczbyg.supabase.co/functions/v1/pf-device",
+    deviceCheckMs: 6 * 60 * 60 * 1000,
     catalogRefreshMs: 6 * 60 * 60 * 1000,
     detailsMs: 8000,
     pageDemoMaxMs: 4 * 60 * 1000, // Vimeo / Wistia pages: no end signal we rely on, so a ceiling
@@ -227,6 +230,7 @@
     };
     sock.onclose = function () {
       clearInterval(heartbeat);
+      if (activating) return;
       setStatus("offline");
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 20000);
@@ -323,6 +327,7 @@
   // ---------- remote control ----------
   var BACK = { 8: true, 27: true, 461: true, 10009: true }; // Backspace, Escape, LG Back, Samsung Return
   document.addEventListener("keydown", function (e) {
+    if (activating) { activationKey(e); return; }
     if (playing && BACK[e.keyCode]) { e.preventDefault(); backToIdle(); return; }
     // Back on the home screen closes the app: the store shell around this page does the closing.
     if (!playing && (e.keyCode === 461 || e.keyCode === 10009) && window.parent !== window) {
@@ -338,16 +343,134 @@
   // Samsung: let the app see the Return key instead of the system closing it.
   try { if (window.tizen && window.tizen.tvinputdevice) window.tizen.tvinputdevice.registerKey("Return"); } catch (e) { /* not Tizen */ }
 
+  // ---------- activation: each TV is switched on with a store's single-use 6-digit code ----------
+  var activating = false, entered = "", padFocus = 0, started = false;
+  var PAD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"];
+
+  function platform() {
+    if (window.tizen) return "tizen";
+    if (window.webOSSystem || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent)) return "webos";
+    return "web";
+  }
+
+  function postJson(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, data: data }; }); });
+  }
+
+  function showActivation(message) {
+    activating = true;
+    entered = "";
+    $("activate").hidden = false;
+    $("idle").hidden = true;
+    $("player").hidden = true;
+    drawEntry();
+    $("act-msg").textContent = message || "";
+  }
+
+  function drawEntry() {
+    var boxes = $("digits").children;
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].textContent = entered[i] || "";
+      boxes[i].className = i === entered.length ? "next" : "";
+    }
+    var buttons = $("pad").children;
+    for (var j = 0; j < buttons.length; j++) buttons[j].className = j === padFocus ? "focus" : "";
+  }
+
+  function press(k) {
+    if (k === "del") entered = entered.slice(0, -1);
+    else if (k === "ok") { submitCode(); return; }
+    else if (entered.length < 6) entered += k;
+    $("act-msg").textContent = "";
+    drawEntry();
+    if (entered.length === 6) submitCode();
+  }
+
+  var submitting = false;
+  function submitCode() {
+    if (submitting) return;
+    if (entered.length !== 6) { $("act-msg").textContent = "The code is 6 digits."; return; }
+    submitting = true;
+    $("act-msg").textContent = "Activating…";
+    postJson(CONFIG.activateUrl, { code: entered, platform: platform(), label: platform() === "web" ? "TV browser" : "Smart TV" })
+      .then(function (r) {
+        if (r.status === 200 && r.data.token) {
+          save("pf.tv.token", r.data.token);
+          save("pf.tv.store", r.data.store || "");
+          activating = false;
+          $("activate").hidden = true;
+          startApp();
+        } else {
+          entered = "";
+          drawEntry();
+          $("act-msg").textContent = r.data.error || "That didn't work. Try again.";
+        }
+      })
+      .catch(function () { $("act-msg").textContent = "No internet connection. Check the TV's Wi-Fi and try again."; })
+      .then(function () { submitting = false; });
+  }
+
+  $("pad").addEventListener("click", function (e) {
+    var i = Array.prototype.indexOf.call($("pad").children, e.target);
+    if (i >= 0) { padFocus = i; press(PAD_KEYS[i]); }
+  });
+
+  /** Remote keys on the activation screen: digits, arrows over the pad, OK, Back. */
+  function activationKey(e) {
+    var k = e.keyCode;
+    if (k >= 48 && k <= 57) press(String(k - 48));
+    else if (k >= 96 && k <= 105) press(String(k - 96));
+    else if (k === 37) padFocus = padFocus % 3 ? padFocus - 1 : padFocus;
+    else if (k === 39) padFocus = padFocus % 3 < 2 ? padFocus + 1 : padFocus;
+    else if (k === 38) padFocus = padFocus >= 3 ? padFocus - 3 : padFocus;
+    else if (k === 40) padFocus = padFocus < 9 ? padFocus + 3 : padFocus;
+    else if (k === 13) { press(PAD_KEYS[padFocus]); }
+    else if (k === 8 && entered) press("del");
+    else if ((k === 461 || k === 10009) && window.parent !== window) { e.preventDefault(); window.parent.postMessage({ pf: "exit" }, "*"); return; }
+    else return;
+    e.preventDefault();
+    drawEntry();
+  }
+
+  /** Still allowed? Switched-off TVs go back to the activation screen; no internet keeps the TV running. */
+  function checkDevice() {
+    var token = load("pf.tv.token");
+    if (!token) return;
+    postJson(CONFIG.deviceUrl, { token: token }).then(function (r) {
+      if (r.status === 401) {
+        try { localStorage.removeItem("pf.tv.token"); } catch (e) { /* ignore */ }
+        if (ws) { ws.onclose = null; ws.close(); }
+        backToIdle();
+        showActivation("This TV was switched off. Enter a new code to use it again.");
+      } else if (r.status === 200 && r.data.store) {
+        save("pf.tv.store", r.data.store);
+        $("store-name").textContent = r.data.store;
+      }
+    }).catch(function () { /* offline: keep going */ });
+  }
+
   // ---------- start ----------
-  var store = load("pf.tv.store");
-  $("store-name").textContent = store || "";
-  drawQr();
-  setStatus("connecting");
-  connect();
-  loadCatalog();
-  setInterval(loadCatalog, CONFIG.catalogRefreshMs);
+  function startApp() {
+    $("idle").hidden = false;
+    $("idle-video").play().catch(function () {});
+    $("store-name").textContent = load("pf.tv.store") || "";
+    if (started) { connect(); sendHello(); return; }
+    started = true;
+    drawQr();
+    setStatus("connecting");
+    connect();
+    loadCatalog();
+    setInterval(loadCatalog, CONFIG.catalogRefreshMs);
+    setInterval(checkDevice, CONFIG.deviceCheckMs);
+    checkDevice();
+  }
+
+  if (load("pf.tv.token")) startApp(); else showActivation();
+
   // Keep the idle loop running if the TV paused it (screen saver, input switch).
   document.addEventListener("visibilitychange", function () {
+    if (activating) return;
     if (!document.hidden && !playing) $("idle-video").play().catch(function () {});
     if (!document.hidden && (!ws || ws.readyState > 1)) connect();
   });

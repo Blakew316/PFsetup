@@ -12,8 +12,27 @@
   <link rel="stylesheet" href="tv.css">
 </head>
 <body>
+  <!-- Activation: the store's 6-digit code from its email, entered with the remote. Nothing else runs until then. -->
+  <section id="activate" hidden>
+    <header class="brand"><span class="mark">PF</span> PF FIREWORKS</header>
+    <div class="act">
+      <h1>Activate PF Fireworks</h1>
+      <p class="act-sub">Enter the 6-digit code from your email.</p>
+      <div class="digits" id="digits" aria-label="Activation code">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="pad" id="pad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button data-k="del">Delete</button><button>0</button><button data-k="ok">Activate</button>
+      </div>
+      <p class="act-msg" id="act-msg" role="status"></p>
+    </div>
+  </section>
+
   <!-- Idle: a fireworks loop, the invitation, and the pairing code (always on screen). -->
-  <section id="idle">
+  <section id="idle" hidden>
     <video id="idle-video" src="../media/hero.mp4" muted loop autoplay playsinline></video>
     <div class="scrim"></div>
     <header class="brand"><span class="mark">PF</span> PF FIREWORKS</header>
