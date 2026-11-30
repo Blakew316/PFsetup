@@ -212,9 +212,10 @@ Deno.serve(async (req) => {
       const store = String(b.store ?? "").trim().slice(0, 80), email = String(b.email ?? "").trim().toLowerCase();
       const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : "";
       if (!tv) return reply(400, { error: "Choose the store's TV type" });
+      const brand = String(b.brand ?? "").replace(/[^a-z0-9-]/g, "").slice(0, 40);
       if (!store) return reply(400, { error: "Store name is required" });
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "That email address doesn't look right" });
-      const { data: m, error } = await db.from("pf_merchants").insert({ store_name: store, email, tv_type: tv }).select().single();
+      const { data: m, error } = await db.from("pf_merchants").insert({ store_name: store, email, tv_type: tv, tv_brand: brand }).select().single();
       if (error) return reply(400, { error: error.message });
       const c = await issueCode(m.id);
       return reply(200, { merchant: m, ...c, ...(await emailCode(email, store, c.code, c.expires_at, tv)) });
@@ -224,13 +225,14 @@ Deno.serve(async (req) => {
       if (!m) return reply(404, { error: "No such store" });
       if (m.disabled) return reply(400, { error: "Switch the store on first" });
       const tv = TV_TYPES[String(b.tv ?? "")] ? String(b.tv) : (m.tv_type || "google");
-      if (tv !== m.tv_type) await db.from("pf_merchants").update({ tv_type: tv }).eq("id", m.id);
+      const brand = String(b.brand ?? "").replace(/[^a-z0-9-]/g, "").slice(0, 40);
+      if (tv !== m.tv_type || (brand && brand !== m.tv_brand)) await db.from("pf_merchants").update({ tv_type: tv, ...(brand ? { tv_brand: brand } : {}) }).eq("id", m.id);
       const c = await issueCode(m.id);
       return reply(200, { merchant: m, ...c, ...(await emailCode(m.email, m.store_name, c.code, c.expires_at, tv)) });
     }
     if (b.action === "list") {
       const { data, error } = await db.from("pf_merchants")
-        .select("id, store_name, email, tv_type, disabled, created_at, pf_devices(id, platform, label, disabled, activated_at, last_seen)")
+        .select("id, store_name, email, tv_type, tv_brand, disabled, created_at, pf_devices(id, platform, label, disabled, activated_at, last_seen)")
         .order("created_at", { ascending: false });
       if (error) return reply(500, { error: error.message });
       return reply(200, { merchants: data, email_ready: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM")) });
