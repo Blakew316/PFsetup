@@ -6,14 +6,14 @@
 //   new_code {merchant_id, tv, brand}      -> another code for an existing store (e.g. a second TV), emailed
 //   list                                   -> stores with their TVs
 //   set_merchant {merchant_id, disabled}  /  set_device {device_id, disabled}
-// Without signing in: setup_status -> {setup_needed}; setup {email, password} with header x-pf-admin:
-// <PF_ADMIN_KEY> creates the first admin account, and only while there is none.
+// Admin accounts are created in the Supabase dashboard (Authentication) and given access by adding
+// their user id to the pf_admins table; this function never creates accounts.
 // Codes work once and expire after 7 days. Email goes through Resend (RESEND_API_KEY, RESEND_FROM);
 // if email isn't set up the code is still returned so it can be passed on by hand.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const CORS = { "Access-Control-Allow-Origin": "https://blakew316.github.io", "Access-Control-Allow-Headers": "content-type, x-pf-admin, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+const CORS = { "Access-Control-Allow-Origin": "https://blakew316.github.io", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const CODE_DAYS = 7;
 const DOWNLOADS = "https://blakew316.github.io/PFsetup/downloads/";
@@ -22,13 +22,6 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 async function codeHash(code: string, secret: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(code)));
-}
-
-function sameSecret(a: string, b: string) {
-  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diff === 0;
 }
 
 /** A uniformly random 6-digit code (rejection sampling, no modulo bias). */
@@ -199,11 +192,6 @@ async function emailCode(to: string, store: string, code: string, expires: strin
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function adminCount() {
-  const { count } = await db.from("pf_admins").select("user_id", { count: "exact", head: true });
-  return count ?? 0;
-}
-
 /** Who is calling: "none" (no valid Supabase Auth access token), "user" (signed in, not an admin) or "admin". */
 async function caller(req: Request): Promise<"none" | "user" | "admin"> {
   const auth = req.headers.get("authorization") ?? "";
@@ -215,40 +203,6 @@ async function caller(req: Request): Promise<"none" | "user" | "admin"> {
   return row ? "admin" : "user";
 }
 
-/** One-time set-up of the first admin account, authorised by PF_ADMIN_KEY, only while there is none. */
-// deno-lint-ignore no-explicit-any
-async function setUp(req: Request, b: any) {
-  if (await adminCount() > 0) return reply(409, { error: "Already set up. Log in with your email and password." });
-  if (!sameSecret(req.headers.get("x-pf-admin") ?? "", Deno.env.get("PF_ADMIN_KEY") ?? "")) {
-    await sleep(800); // slow down guessing
-    return reply(401, { error: "That admin key isn't right." });
-  }
-  const email = String(b.email ?? "").trim().toLowerCase(), password = String(b.password ?? "");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "That email address doesn't look right" });
-  if (password.length < 10) return reply(400, { error: "Use a password of at least 10 characters." });
-  let userId = "";
-  const { data: created, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
-  if (created?.user) userId = created.user.id;
-  else {
-    // The email may already have an account here (this project also runs other apps): its password proves it's yours.
-    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const session = await res.json().catch(() => ({}));
-    if (!res.ok || !session?.user?.id) {
-      return reply(400, { error: /already/i.test(error?.message ?? "")
-        ? "That email already has an account. Use its existing password."
-        : (error?.message ?? "Couldn't create the account.") });
-    }
-    userId = session.user.id;
-  }
-  const { error: listError } = await db.from("pf_admins").insert({ user_id: userId });
-  if (listError) return reply(500, { error: listError.message });
-  return reply(200, { ok: true });
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "POST only" });
@@ -257,8 +211,6 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = await req.json(); } catch { return reply(400, { error: "Send JSON" }); }
 
-  if (b.action === "setup_status") return reply(200, { setup_needed: (await adminCount()) === 0 });
-  if (b.action === "setup") return setUp(req, b);
   const who = await caller(req);
   if (who !== "admin") {
     await sleep(400);

@@ -11,7 +11,9 @@
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-<div class="backdrop" aria-hidden="true"></div>
+<div class="backdrop" aria-hidden="true">
+  <video id="backdrop-video" src="../media/hero.mp4" muted loop autoplay playsinline></video>
+</div>
 
 <header class="top">
   <div class="brand"><img src="../icons/icon-192.png" alt="" width="30" height="30"><span>PF Fireworks</span></div>
@@ -35,15 +37,13 @@
   <!-- Email + password (Supabase Auth). The session lives in this tab only; Log out ends it. -->
   <div id="login-view" class="center" hidden>
     <section class="glass panel login">
-      <h1 id="login-title">Log in</h1>
+      <h1>Log in</h1>
       <form id="login-form">
         <input id="login-email" type="email" placeholder="Email" autocomplete="username" required aria-label="Email">
         <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="Password">
-        <input id="setup-key" type="password" placeholder="Admin key" autocomplete="off" aria-label="Admin key" hidden>
         <button id="login-btn" type="submit" class="primary wide">Log in</button>
       </form>
       <p class="error" id="login-error" role="alert"></p>
-      <button id="setup-toggle" type="button" class="link" hidden>First-time setup</button>
     </section>
   </div>
 

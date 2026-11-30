@@ -16,6 +16,8 @@ body { margin: 0; min-height: 100vh; color: var(--label); background: #07080c;
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 .backdrop { position: fixed; inset: 0; z-index: -1; background: #07080c url("bg.jpg") center 38% / cover no-repeat; }
+.backdrop video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.backdrop video::-webkit-media-controls-start-playback-button { display: none; -webkit-appearance: none; } /* iPhone: no play button over the fireworks */
 .backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 8, 12, 0.3), rgba(7, 8, 12, 0.72)); }
 
 /* Liquid Glass: blurred, saturated backdrop, a soft shadow, and a light rim that is brightest at the top-left. */
@@ -51,8 +53,6 @@ main { max-width: 1040px; margin: 0 auto; padding: 22px 24px 48px; }
 .panel { border-radius: 26px; padding: 18px; }
 .center { min-height: calc(100vh - 140px); display: grid; place-items: center; }
 .login { width: 100%; max-width: 340px; padding: 22px; }
-.link { display: block; height: auto; margin: 14px auto 0; padding: 0; font-size: 12px; color: var(--label-2); background: none; box-shadow: none; }
-.link:hover { color: var(--label); background: none; }
 h1, h2 { margin: 2px 4px 14px; font-size: 15px; font-weight: 600; letter-spacing: -0.1px; }
 
 input, select { display: block; width: 100%; height: 36px; margin: 0 0 8px; padding: 0 12px; font: inherit; font-size: 13px;

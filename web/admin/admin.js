@@ -87,52 +87,22 @@ async function call(action, body = {}, retried = false) {
   return data;
 }
 
-// ---------- log in / first-time setup / log out ----------
-let setupMode = false;
-
+// ---------- log in / log out ----------
 function showLogin(message = "") {
   $("app").hidden = true;
   $("tools").hidden = true;
   $("logout").hidden = true;
   $("login-view").hidden = false;
   $("login-error").textContent = message;
-  call("setup_status").then((r) => {
-    $("setup-toggle").hidden = !r.setup_needed;
-    if (!r.setup_needed && setupMode) toggleSetup();
-  }).catch(() => {});
 }
-
-function toggleSetup() {
-  setupMode = !setupMode;
-  $("login-title").textContent = setupMode ? "Create admin account" : "Log in";
-  $("login-btn").textContent = setupMode ? "Create account" : "Log in";
-  $("setup-key").hidden = !setupMode;
-  $("setup-key").required = setupMode;
-  $("login-password").autocomplete = setupMode ? "new-password" : "current-password";
-  $("setup-toggle").textContent = setupMode ? "Back to log in" : "First-time setup";
-  $("login-error").textContent = "";
-}
-$("setup-toggle").addEventListener("click", toggleSetup);
 
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("login-error").textContent = "";
   $("login-btn").disabled = true;
-  const email = $("login-email").value.trim(), password = $("login-password").value;
   try {
-    if (setupMode) {
-      const res = await fetch(API, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-pf-admin": $("setup-key").value.trim() },
-        body: JSON.stringify({ action: "setup", email, password }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Couldn't create the account.");
-      toggleSetup();
-    }
-    saveSession(await auth("/token?grant_type=password", { email, password }));
+    saveSession(await auth("/token?grant_type=password", { email: $("login-email").value.trim(), password: $("login-password").value }));
     $("login-password").value = "";
-    $("setup-key").value = "";
     await openApp();
   } catch (err) {
     $("login-error").textContent = err.message;
@@ -295,6 +265,15 @@ function button(label, className, action) {
 setInterval(() => {
   if (!$("app").hidden && document.visibilityState === "visible") call("list").then(render).catch(() => {});
 }, 60_000);
+
+// ---------- the fireworks behind the page ----------
+// iPhones in Low Power Mode hold back autoplay: start the video with the first tap or key instead,
+// and again whenever the tab comes back into view.
+const backdropVideo = $("backdrop-video");
+const playBackdrop = () => {
+  if (backdropVideo.paused && document.visibilityState === "visible") backdropVideo.play().catch(() => {});
+};
+for (const type of ["pointerup", "keydown", "visibilitychange"]) document.addEventListener(type, playBackdrop);
 
 // ---------- start ----------
 if (session) openApp(); else showLogin();
