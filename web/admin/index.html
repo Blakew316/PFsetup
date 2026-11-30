@@ -5,55 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://huwcrbkplpudpsfczbyg.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://huwcrbkplpudpsfczbyg.supabase.co; base-uri 'none'; form-action 'none'">
   <title>PF Fireworks Admin</title>
   <link rel="icon" href="../icons/icon-192.png" type="image/png">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-<main>
-  <header class="top">
-    <img src="../icons/icon-192.png" alt="" width="44" height="44">
-    <h1>PF Fireworks</h1>
-    <button id="lock" type="button" class="ghost small" hidden>Lock</button>
-  </header>
+<div class="backdrop" aria-hidden="true"></div>
 
-  <!-- The admin key stays in this tab's memory only: closing the tab locks the page again. -->
-  <section id="login" class="card">
-    <h2>Sign in</h2>
-    <label>Admin key<input id="key" type="password" autocomplete="current-password" spellcheck="false"></label>
-    <button id="unlock" type="button">Open</button>
+<header class="top">
+  <div class="brand"><img src="../icons/icon-192.png" alt="" width="30" height="30"><span>PF Fireworks</span></div>
+  <button id="logout" type="button" class="pill glass" hidden>Log out</button>
+</header>
+
+<main>
+  <!-- The admin key stays in this tab's memory only: closing or reloading the tab logs out. -->
+  <section id="login" class="glass panel login">
+    <h1>Log in</h1>
+    <input id="key" type="password" placeholder="Admin key" autocomplete="current-password" spellcheck="false" aria-label="Admin key">
+    <button id="unlock" type="button" class="primary wide">Log in</button>
     <p class="error" id="login-error" role="alert"></p>
   </section>
 
-  <div id="app" hidden>
-    <section class="card">
+  <div id="app" class="grid" hidden>
+    <section class="glass panel">
       <h2>Add a store</h2>
       <form id="add">
-        <label>Store name<input id="store" required maxlength="80" autocomplete="off"></label>
-        <label>Merchant email<input id="email" type="email" required maxlength="254" autocomplete="off"></label>
-        <label><span>TV type</span>
-          <select id="tv" required>
-          <option value="">Choose…</option>
-          <option value="google">Google TV, Sony, TCL Google TV</option>
-          <option value="firetv">Fire TV (Insignia, Toshiba, Fire Stick)</option>
-          <option value="roku">Roku (incl. TCL / Insignia Roku TV)</option>
-          <option value="lg">LG</option>
-          <option value="samsung">Samsung</option>
-          <option value="browser">Other TV with a web browser</option>
-          </select></label>
-        <button type="submit">Add store and send code</button>
+        <input id="store" placeholder="Store name" required maxlength="80" autocomplete="off" aria-label="Store name">
+        <input id="email" type="email" placeholder="Merchant email" required maxlength="254" autocomplete="off" aria-label="Merchant email">
+        <select id="tv" required aria-label="TV"></select>
+        <button type="submit" class="primary wide">Add store &amp; send code</button>
       </form>
+      <p class="error" id="add-error" role="alert"></p>
       <div class="issued" id="issued" hidden>
         <p class="issued-for" id="issued-for"></p>
         <p class="code" id="issued-code"></p>
-        <p class="hint" id="issued-note"></p>
+        <p class="note" id="issued-note"></p>
         <p class="error" id="issued-error"></p>
       </div>
-      <p class="error" id="add-error" role="alert"></p>
     </section>
 
-    <section class="card">
+    <section class="glass panel">
       <h2>Stores</h2>
       <ul id="stores" class="stores"></ul>
     </section>
