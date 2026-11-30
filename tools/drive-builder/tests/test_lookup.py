@@ -97,3 +97,16 @@ def test_one_word_name_inside_a_longer_product_name_is_marked_down():
 def test_conflicting_sku_is_penalised():
     wrong = score(Candidate("d", "DONUT SHELLS (6\") P8045 WINDA FIREWORKS", "X", 40), "Donut Shells", sku="P8084")
     assert "title shows a different SKU" in wrong.reasons
+
+
+def test_only_the_whole_brand_counts_as_the_makers_channel():
+    def bonus(brand, channel):
+        return "maker's own channel" in score(Candidate("x", "Monkey Business demo", channel, 40), "Monkey Business",
+                                              brand=brand).reasons
+    assert bonus("Big King Fireworks", "Big King Fireworks")
+    assert not bonus("Big King Fireworks", "BigFireworks")          # another brand that starts with the same word
+    assert bonus("Black Cat Fireworks", "BlackCatFireworksUSA")
+    assert not bonus("Black Cat Fireworks", "Black Scorpion Fireworks")
+    assert bonus("T-Sky Fireworks", "T-Sky Fireworks")
+    assert not bonus("T-Sky Fireworks", "Stateline Fireworks Inc")  # T-Sky's first word, "t", is in most names
+    assert bonus("Dominator", "Dominator Fireworks")

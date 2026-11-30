@@ -157,6 +157,9 @@ def _find_words(tokens: list[str], words: list[str]) -> list[int | None]:
     return positions
 
 
+BRAND_SUFFIXES = ("fireworks", "firework", "pyrotechnics", "inc", "llc", "co")
+
+
 def score(candidate: Candidate, name: str, *, sku: str = "", brand: str = "", category: str = "") -> Scored:
     title = name_key(candidate.title)
     channel = name_key(candidate.channel)
@@ -209,11 +212,14 @@ def score(candidate: Candidate, name: str, *, sku: str = "", brand: str = "", ca
             points -= 10
 
     if brand:
-        brand_word = name_key(brand).split()[0]
-        if brand_word in channel:
+        # The whole brand, not its first word: "Big King" is not BIG Fireworks' channel, and T-Sky's "t" is in
+        # almost every channel name.
+        brand_words = name_key(brand).split()
+        joined = "".join(w for w in brand_words if w not in BRAND_SUFFIXES) or "".join(brand_words)
+        if len(joined) >= 3 and joined in channel.replace(" ", ""):
             points += 15
             reasons.append("maker's own channel")
-        elif brand_word in title:
+        elif len(joined) >= 3 and joined in title.replace(" ", ""):
             points += 8
 
     kind = category_kind(category) if category else None
