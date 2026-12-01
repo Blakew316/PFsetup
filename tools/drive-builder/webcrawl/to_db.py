@@ -19,7 +19,8 @@ MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Lege
           "www.pandafireworks.com": "Panda Fireworks", "boomerfireworks.com": "Boomer Fireworks", "winda-fireworks.com": "Winda Fireworks",
           "monkeymaniafireworks.com": "Monkey Mania Fireworks", "flashingfireworks.com": "", "dominatorfireworks.com": "Dominator Fireworks",
           "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
-          "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": ""}
+          "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": "",
+          "fireworkswholesale.com": "Phantom Fireworks"}
 
 # Maker sites whose "SKU" field holds something else (shot counts, internal ids)
 UNTRUSTED_SKUS = {"www.pandafireworks.com", "bellinofireworks.com"}
@@ -29,6 +30,13 @@ MAKER_DOCS = [("dominatorfireworks.com-", "Dominator Fireworks"), ("redrhinofire
               ("cuttingedgefireworks.com-", "Cutting Edge Fireworks"), ("greatgrizzly.com-", "Great Grizzly Fireworks"),
               ("royalpyrotechnie.com-", "Royal Pyrotechnie"), ("sfxfireworks.com-", "SFX Fireworks"),
               ("wwf-2024-catalog-pdf", "Flashing Fireworks"), ("shogunvulcan.com-", "Shogun Fireworks")]
+
+# Distributor lists that print the maker's own item number beside the brand (DM226 Dominator, TG0167 Top Gun,
+# P5179 Winda): the number is trusted only on rows where the list names the brand.
+BRANDED_SKU_DOCS = ("rkmfireworks-com-2026-consumer-sheet", "fireworks1-com-2026-pricelist",
+                    "squarespace-1.4g-consumer-inventory-2026-02-25-cwm", "flashingthunder.com-2026-catalog-pdf")
+# Lists that aren't consumer products (pro-line articles), or a second reading of a list read by a newer reader.
+SKIP_DOCS = ("rkmfireworks-com-2026-articles-pyrotechnic-sheet",)
 
 def maker_of(store):
     return next((b for prefix, b in MAKER_DOCS if store.startswith(prefix)), None)
@@ -44,11 +52,13 @@ def records(rows):
     for r in rows: by_store[r["store"]].append(r)
     out = []
     for store, rs in by_store.items():
+        if store in SKIP_DOCS: continue
         code_count = collections.Counter(c for r in rs for c in set(r.get("upcs") or []))
         video_count = collections.Counter(r.get("video") for r in rs if r.get("video"))
         maker = store in MAKERS or maker_of(store) is not None
         for r in rs:
-            sku = (r.get("sku") or "").strip().upper() if maker else ""
+            branded = store in BRANDED_SKU_DOCS and bool(staged.brand(r.get("brand") or ""))
+            sku = (r.get("sku") or "").strip().upper() if maker or branded else ""
             if sku and (not re.search(r"\d", sku) or len(sku) > 20): sku = ""
             # shot counts and short shop numbers ("33", "300", "2025") are not item numbers
             if sku and (store in UNTRUSTED_SKUS or (sku.isdigit() and len(sku) < 5) or re.search(r"-00$", sku)): sku = ""

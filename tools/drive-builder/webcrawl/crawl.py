@@ -160,8 +160,14 @@ def sitemap_urls(domain, fetch, log, limit=20000):
     base = "https://" + domain
     robots = fetch(base + "/robots.txt")
     todo = [urllib.parse.urljoin(base, s) for s in re.findall(r"(?im)^sitemap:\s*(\S+)", robots)] or [base + "/sitemap.xml"]
+    # Common places when robots.txt names none or the named one is gone: WordPress/Yoast, BigCommerce, Wix/Squarespace
+    fallbacks = [base + p for p in ("/sitemap.xml", "/sitemap_index.xml", "/wp-sitemap.xml", "/xmlsitemap.php",
+                                    "/product-sitemap.xml", "/sitemap_products_1.xml", "/store-products-sitemap.xml")]
     seen, urls = set(), []
-    while todo and len(seen) < 300:
+    while (todo or fallbacks) and len(seen) < 300:
+        if not todo:
+            if urls: break
+            todo.append(fallbacks.pop(0))
         sm = todo.pop(0)
         if sm in seen: continue
         seen.add(sm)

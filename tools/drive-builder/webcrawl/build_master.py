@@ -15,7 +15,10 @@ UP = os.environ.get("PF_PRICELISTS", ".").rstrip("/") + "/"
 DB = str(Path(__file__).resolve().parents[1] / "pf_builder" / "data" / "products.csv")
 # Stores that sell by the case (wholesale); their prices are kept apart from shelf prices.
 CASE_STORES = {"wholesale.bigfireworks.com", "flashingfireworks.com", "wfboom.com", "uswholesalefireworks.com",
-               "americanwholesalefireworks.com", "wincofireworks.com", "www.fireworks.us"}
+               "americanwholesalefireworks.com", "wincofireworks.com", "www.fireworks.us",
+               "supershowfireworks.com", "area51fireworks.com", "nitrofireworkstore.com", "starspanglednovelties.com",
+               "freedomfirstfireworks.com", "fireworkswholesale.com", "www.connfireworks.com", "wholesale.sandboxfireworks.com",
+               "realdealfireworks.com", "www.lynchimportsllc.com", "joedirtfireworks.com"}
 
 def core(name):
     k = name_key(re.sub(r"[®™©]", "", name or ""))

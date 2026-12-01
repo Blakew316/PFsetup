@@ -16,7 +16,8 @@ def clean(rows):
     rows = [r for r in rows if r.get("name") and len(r["name"]) < 160]
     # professional display (1.3G) and European items are not US consumer products
     rows = [r for r in rows if not (r.get("section") and r["section"] != "Consumer Fireworks")
-            and not re.match(r"(?i)1\.3|F[234]|T[12]|P[12]", str(r.get("class") or ""))]
+            and not re.match(r"(?i)1\.3|F[234]|T[12]|P[12]", str(r.get("class") or ""))
+            and not re.search(r"(?i)\b1\.3G\b|professional display|class b display", r["name"])]
     # brand, category and search pages that look like a product page
     rows = [r for r in rows if not re.search(r"(?i)/(brands?|categor(y|ies)|collections|search|tags?)/[^/]+/?$", r.get("url", ""))]
     for r in rows:
