@@ -290,6 +290,7 @@ def run(pdf, code_re, workers=3, cache=None):
             res.append(r)
             print(f"page {r['pi']}: {'index ' + str(len(r['index'])) if 'index' in r else str(len(r['prods'])) + ' items'}", flush=True)
     res.sort(key=lambda r: r["pi"])
+    import shutil; shutil.rmtree(tmp, ignore_errors=True)
     pages = [r for r in res if "prods" in r]
     index = [dict(rec, pdf_page=r["pi"]) for r in res if "index" in r for rec in r["index"]]
     if cache: json.dump({"pages": pages, "index": index}, open(cache, "w"))

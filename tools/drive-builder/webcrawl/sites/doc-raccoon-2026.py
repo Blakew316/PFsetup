@@ -237,12 +237,22 @@ def side_tab(segs, W, side):
     return " ".join(out[:4])
 
 
-def parse_tables(segs, W):
+def header_words(img_path, y):
+    """Table header (white on blue): re-read the band around y from an inverted crop."""
+    g = ImageOps.grayscale(Image.open(img_path))
+    big = g.resize((g.width * S, g.height * S), Image.LANCZOS)
+    band = ImageOps.invert(big.crop((0, max(0, y - 50), big.width, y + 90))).point(lambda v: 255 if v > 100 else 0)
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        band.save(f.name)
+        return [dict(w, y=w["y"] + max(0, y - 50)) for w in words(f.name, "11")]
+
+
+def parse_tables(segs, W, hdr=lambda y: []):
     """Pro line / 1.3G tables: header row with 'Item' and 'Name'."""
     out = []
     heads = [s for s in segs if re.search(r"(?i)\bItem\s*(#|No)", s["text"])]
     for h in heads:
-        row = [w for s in segs if abs(s["y"] - h["y"]) < 45 for w in s["words"]]
+        row = [w for s in segs if abs(s["y"] - h["y"]) < 45 for w in s["words"]] + hdr(h["y"])
         row.sort(key=lambda w: w["x"])
         cols = {}
         for i, w in enumerate(row):
@@ -251,7 +261,9 @@ def parse_tables(segs, W):
             k = ("item" if t.startswith("item") and (nxt.startswith("#") or nxt.startswith("no") or "#" in t) else
                  "name" if t.startswith("name") else "shots" if t.startswith("shot") else "caliber" if t.startswith("calib") else
                  "perf" if t.startswith(("perform", "effect", "descr")) else "duration" if t.startswith("durat") else
-                 "packing" if t.startswith("pack") else "usize" if "inch" in t else None)
+                 "packing" if t.startswith("pack") else "usize" if "inch" in t else
+                 "usize_mm" if "(mm" in t or t == "(mm)" else "cbm" if t.startswith("cbm") else
+                 "weight" if t.startswith(("gross", "weight")) else "no" if t in ("no.", "no") and not cols else None)
             if k and k not in cols:
                 cols[k] = w["x"] + w["w"] / 2 + (25 if k == "item" else 0)
         if "item" not in cols or "name" not in cols: continue
@@ -317,6 +329,31 @@ def parse_cards(page, segs, W):
     return cards
 
 
+def name_cards(page, segs, cards):
+    """Cards whose item number was not read: a large-type name with 'Unit Size:' right below it."""
+    taken = {id(c["name_seg"]) for c in cards if c["name_seg"]}
+    out = []
+    for n in segs:
+        if id(n) in taken or n["h"] < 40 or not re.search(r"[A-Za-z]{3}", n["text"]): continue
+        if SPEC.match(n["text"]): continue
+        sp = [m for m in segs if 0 <= m["y"] - n["y2"] < 110 and abs(m["x"] - n["x"]) < 60 and SPEC.match(m["text"])]
+        if not sp: continue
+        above = [m for m in segs if 0 <= n["y"] - m["y2"] < 70 and abs(m["x"] - n["x"]) < 60]
+        votes = [fix_code(m["text"].split()[0]) for m in above if m["text"].split()]
+        specs = [m for m in segs if 0 <= m["y"] - n["y2"] < 260 and -60 < m["x"] - n["x"] < 700 and SPEC.match(m["text"])] or sp
+        vals = []
+        for q in specs:
+            vals += [m for m in segs if m not in specs and abs(m["y"] - q["y"]) < 0.5 * q["h"] and 0 < m["x"] - q["x2"] < 160]
+        shots = [m for m in above for _ in [0] if re.search(r"(?i)shots?", m["text"])]
+        bottom = max(m["y2"] for m in specs + vals)
+        out.append({"votes": votes, "seg": n, "name_seg": n, "name": n["text"],
+                    "shots": (re.search(r"(\d+)", shots[0]["text"]).group(1) if shots and re.search(r"\d+", shots[0]["text"]) else ""),
+                    "gram": "", "spec": " ".join(m["text"] for m in sorted(specs + vals, key=lambda m: (m["y"], m["x"]))),
+                    "used": [n] + specs + vals + above, "box": (n["x"], n["y"] - 60, max(m["x2"] for m in [n] + specs + vals), bottom),
+                    "desc": [], "by_name": True})
+    return out
+
+
 def card_fields(c):
     t = c["spec"]
     g = lambda pat: (re.search(pat, t, re.I).group(1).strip() if re.search(pat, t, re.I) else "")
@@ -356,6 +393,8 @@ def assign_desc(cards, segs, W):
 
 def best_code(votes, known, name):
     cands = [v for v in votes if ok_code(v)]
+    agree = [v for v in set(cands) if cands.count(v) >= 2]
+    if agree: return agree[0]                     # the card's own number, read alike twice: trusted over the index
     inidx = [v for v in cands if v in known]
     if not inidx:
         # variant lists in the index ('RA2401C', 'MM-RM1807A/B/C/D'): a reading that starts one
@@ -396,6 +435,17 @@ TABS = [("Pro Line", r"PRO\s*(LINE|GJ|-)|COON PRO"), ("Canister Shells", r"CANIS
         ("Parachute", r"PARACHUTE"), ("Firecracker", r"FIRECRACKER|CRACKER"), ("Generic Fireworks", r"GENERIC")]
 
 
+def pro_cat(title):
+    t = re.sub(r"\s+", " ", title).upper()
+    if not re.search(r"PRO|1\.[34]G|14G|13G|DISPLAY", t): return ""
+    kind = next((c for c, pat in (("Single Shot", r"SINGLE SHOT"), ("Close Proximity", r"CLOSE PROX"), ("Bulk Shell", r"BULK SHELL"),
+                                  ("Slice Cake", r"SLICE"), ("Compound Cake", r"COMPOUND"), ("Blue Series Cake", r"BLUE SERIES"),
+                                  ("RWB Series Cake", r"PATRIOTIC|RWB"), ("Display Shell", r"DISPLAY SHELL|SHELL"),
+                                  ("Cake", r"CAKE")) if re.search(pat, t)), "")
+    grade = "1.3G" if re.search(r"1\.?3G|PROFESSIONAL|DISPLAY", t) else "1.4G Pro Line"
+    return f"{grade} {kind}".strip()
+
+
 def tab_cat(t):
     t = re.sub(r"\s+", " ", t).upper()
     return next((c for c, pat in TABS if re.search(pat, t)), "")
@@ -427,9 +477,13 @@ if __name__ == "__main__":
         segs = segments(p["words"])
         W = p["W"]
         tb = parse_tables(segs, W)
+        if tb:                                   # header re-read from an inverted crop when it gives as many rows
+            tb2 = parse_tables(segs, W, lambda y, _p=imgs[p["pi"] - 1]: header_words(_p, y))
+            if len(tb2) >= len(tb): tb = tb2
         for t in tb:
             t["pdf_page"] = p["pi"]; tables.append(t)
         cs = [] if tb else parse_cards(p, segs, W)
+        cs += [] if tb else name_cards(p, segs, cs)
         assign_desc(cs, segs, W)
         tabs = {"L": side_tab(segs, W, "L"), "R": side_tab(segs, W, "R")}
         # QR -> nearest card, greedy
@@ -448,12 +502,44 @@ if __name__ == "__main__":
             c["tab"] = tabs["L" if c["box"][0] < W / 2 else "R"]
             # printed page number: spread = two printed pages
             cards.append(c)
+    # the two indexes (by number, by name) read one item number differently now and then: same name and a
+    # near-identical number -> one entry (the reading seen more often)
+    norm = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    byname = {}
+    for k, v in index.items():
+        byname.setdefault(norm(max(set(v["names"]), key=v["names"].count)), []).append(k)
+    for nm, ks in byname.items():
+        if len(ks) < 2 or not nm: continue
+        ks.sort(key=lambda k: -len(index[k]["names"]))
+        for k in ks[1:]:
+            if k in index and difflib.SequenceMatcher(None, k, ks[0]).ratio() >= 0.7:
+                index[ks[0]]["names"] += index[k]["names"]; index[ks[0]]["pages"] += index[k]["pages"]
+                del index[k]
     known = {k: max(set(v["names"]), key=v["names"].count) for k, v in index.items()}
     kpage = {k: max(set(v["pages"]), key=v["pages"].count) if v["pages"] else None for k, v in index.items()}
+    name_code = {}
+    for k, n in known.items(): name_code.setdefault(norm(n), []).append(k)
     rows, seen = [], {}
+    onpage = {}
+    for k, pg in kpage.items():
+        if pg: onpage.setdefault((pg + 3) // 2, []).append(k)       # printed pages 19+20 = pdf spread 11
     for c in cards:
         code = best_code(c["votes"], known, c["name"])
         name = tidy(c["name"])
+        if c.get("by_name") and code not in known:
+            cand = [(difflib.SequenceMatcher(None, norm(name), norm(known[k])).ratio(), k) for k in onpage.get(c["pdf_page"], []) if k in known and k not in seen]
+            cand = [x for x in cand if x[0] >= 0.75]
+            cand += [(r_, k) for k in known if not kpage.get(k) and k not in seen
+                     for r_ in [difflib.SequenceMatcher(None, norm(name), norm(known[k])).ratio()] if r_ >= 0.88]
+            if not cand: continue
+            code = max(cand)[1]
+        if code and code not in known and len(name_code.get(norm(name), [])) == 1:
+            k = name_code[norm(name)][0]
+            good = [v for v in c["votes"] if ok_code(v)]
+            if good.count(code) >= 2 and k not in seen:      # clear card reading: the index entry was misread
+                known[code], kpage[code] = known.pop(k), kpage.pop(k)
+            else:
+                code = k
         if not code and not name: continue
         if not code:
             continue                                        # card without a readable item number: not kept
@@ -463,7 +549,9 @@ if __name__ == "__main__":
         desc = " ".join(t for _, _, t in sorted(c["desc"]))
         qr = c.get("qr", "")
         video = qr if qr and youtube(qr) and allowed(qr) else ""
-        r = d.row(STORE, URL, name=known.get(code) or name, name_ocr=name,
+        iname = known.get(code, "")
+        nm = name if (name and (not iname or difflib.SequenceMatcher(None, norm(name), norm(iname)).ratio() >= 0.85)) else (iname or name)
+        r = d.row(STORE, URL, name=nm, name_index=iname, name_ocr=name,
                   brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
                   sku=code if ok_code(code) else "", category=tab_cat(c["tab"]), shots=c["shots"],
                   duration=(f["duration"] + " s") if f["duration"] else "", description=tidy(desc), video=video,
@@ -481,18 +569,25 @@ if __name__ == "__main__":
     for t in tables:
         code = t["code"]
         if not ok_code(code) or code in seen: continue
-        title = re.sub(r"\s+", " ", t["title"]).strip()
+        title = pro_cat(t["title"])
+        if not title: continue                               # contents table of an assortment, not a product list
         dur = re.search(r"(\d+)", t["duration"])
         r = d.row(STORE, URL, name=tidy(t["name"]), brand="Raccoon Fireworks", sku=code,
-                  category=title.title(), shots=re.sub(r"\D", "", t["shots"])[:4], duration=(dur.group(1) + " s") if dur else "",
+                  category=title, shots=re.sub(r"\D", "", t["shots"])[:4], duration=(dur.group(1) + " s") if dur else "",
                   description=tidy(t["desc"]), video="", pack=re.sub(r"\s", "", t["pack"]), caliber=t["caliber"],
                   unit_size=t["usize"], pdf_page=t["pdf_page"], catalog_section="Pro Line / professional table",
                   case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
         seen[code] = r; rows.append(r)
+    pagecat = {}
+    for r in rows:
+        if r.get("catalog_page") and r["category"]: pagecat.setdefault(r["catalog_page"], []).append(r["category"])
     for code, name in known.items():
         if code in seen: continue
+        pc = pagecat.get(kpage.get(code), [])
         r = d.row(STORE, URL, name=tidy(name), brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
                   sku=code, catalog_page=kpage.get(code), detail="index entry only (no card read)",
+                  category=max(set(pc), key=pc.count) if pc else "",
                   case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
         seen[code] = r; rows.append(r)
+    import shutil; shutil.rmtree(tmp, ignore_errors=True)
     d.write("raccoon-2026", rows)
