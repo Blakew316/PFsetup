@@ -146,7 +146,7 @@ for pi, path in enumerate(sorted(glob.glob(tmp + "/p-*.png")), start=1):
             x0 = ws[st]["x"] if st < bw else ws[bw]["x"]
             # a code alone on its segment: the name is the segment just left of it on the same row
             left = [q for q in lines if q is not l and q["h"] >= 55 and abs(q["y"] - l["y"]) < 20 and 0 < l["x"] - q["x2"] < 400]
-            if st == bw and left: x0 = min(q["x"] for q in left)
+            if bw == 0 and left: x0 = min(q["x"] for q in left)
             x2 = ws[bw]["x"] + ws[bw]["w"]
         else:
             x0, x2 = l["x"], l["x2"]
