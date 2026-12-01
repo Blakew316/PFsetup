@@ -183,7 +183,15 @@ for code, iname, page, bar in index:
                       category=it.get("cat") or PAGE_CAT.get(int(page or 0), ""), shots=(sm.group(1) if sm else "") or it.get("shots", ""),
                       duration=it.get("dur", ""), description_ocr=it.get("desc", ""), video=it.get("video", ""),
                       pack=it.get("pack", ""), weight=it.get("weight", ""), case_price="", unit_price="", price="",
-                      price_note="no price in the T-Sky 2025 catalogue", catalog_page=page, **extra))
+                      price_note="no price in the T-Sky 2027 catalogue", catalog_page=page, **extra))
 missing = [c for c in details if c not in {r["sku"] for r in rows}]
-if missing: print("detail blocks not in index:", missing, file=sys.stderr)
+# The 2027 catalogue's index page doesn't read like 2025's: every product read from its own page still becomes a row.
+for code in missing:
+    it = details[code]
+    if not re.fullmatch(r"TS\d{4}[A-Z]?", code) or not it.get("name"): continue
+    rows.append(d.row(STORE, URL, name=it["name"].title(), brand=BRAND, sku=code, upcs=[], category=it.get("cat") or "",
+                      shots=it.get("shots", ""), duration=it.get("dur", ""), description_ocr=it.get("desc", ""),
+                      video=it.get("video", ""), pack=it.get("pack", ""), weight=it.get("weight", ""), case_price="",
+                      unit_price="", price="", price_note="no price in the T-Sky 2027 catalogue",
+                      catalog_page=it.get("pdf_page"), detail="product page only (not in the index)"))
 d.write("tsky-2027", rows)
