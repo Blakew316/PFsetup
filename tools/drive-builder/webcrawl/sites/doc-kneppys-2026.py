@@ -33,7 +33,7 @@ BRANDS = {"MAGNUS": "Magnus", "RACCOON": "Raccoon", "WINDA": "Winda", "T-SKY": "
           "BIGS": "Bigs", "AMERICAN HD": "American HD", "NEON BY MAGNUS": "Magnus", "X-TREME WEAR": "X-Treme Wear"}
 STOCKY = re.compile(r"(?i)\b(?:only\s+\d+\s*(?:cs|cases?)\s*left|\d+\s*(?:cs|cases?)?\s*left|sold out|out of stock|"
                     r"back in stock|now in stock|in stock|restock\w*|returns?\b)")
-TAG = re.compile(r"~?\*+~?\s*([^~*]+?)\s*~?\*+~?|\*{2,}\s*([^*]+?)\s*\*{2,}")
+TAG = re.compile(r"~\*+\s*([^~*]+?)\s*(?:\*+~?|~|$)|\*{2,}\s*([^*]+?)\s*\*{2,}")
 YT = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|shorts/|embed/))([\w-]{11})")
 
 
@@ -66,6 +66,8 @@ def clean_name(raw):
                 r"\?{2,}", r"(?i)\*?\s*20\d\d\s*\*+"):
         for m in re.finditer(pat, s): notes.append(m.group(0).strip(" *!"))
         s = re.sub(pat, " ", s)
+    m = re.search(r"\s*~\*?([A-Z0-9 ]*)[~* ]*$", s)          # unterminated '~LOWER PRICE' / '~NEW JULY' tags
+    if m: notes.append(m.group(1)); s = s[:m.start()]
     s = re.sub(r"\s+", " ", s).strip(" -~*=")
     return s, [n.strip() for n in notes if n.strip()]
 
