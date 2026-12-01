@@ -20,7 +20,7 @@ MAKERS = {"www.fireworks.com": "Phantom Fireworks", "legendfireworks.com": "Lege
           "monkeymaniafireworks.com": "Monkey Mania Fireworks", "flashingfireworks.com": "", "dominatorfireworks.com": "Dominator Fireworks",
           "www.tntfireworks.com": "TNT Fireworks", "www.spiritof76.com": "", "wholesale.bigfireworks.com": "Big Fireworks",
           "pyrodemonfireworks.com": "Pyro Demon Fireworks", "www.skybacon.com": "Sky Bacon Fireworks", "bellinofireworks.com": "",
-          "fireworkswholesale.com": "Phantom Fireworks", "fareastimporting.com": ""}
+          "fireworkswholesale.com": "Phantom Fireworks", "fareastimporting.com": "", "megabangerfireworks.com": "Megabanger"}
 
 # Maker sites whose "SKU" field holds something else (shot counts, internal ids)
 UNTRUSTED_SKUS = {"www.pandafireworks.com", "bellinofireworks.com"}
