@@ -42,7 +42,8 @@ BRANDED_SKU_DOCS = ("rkmfireworks-com-2026-consumer-sheet", "fireworks1-com-2026
                     "starspanglednovelties-com-2026-stock-report-pdf", "schneitter-2024-winter-1.4g-pricelist",
                     "official-virginia-2026-vdfp", "herbiesfireworks-2026-item-xref",
                     "lewsfireworks-com-2026-barcodes-retail-descriptions",
-                    "herbiesfireworks-com-2025-new-items-pdf")
+                    "herbiesfireworks-com-2025-new-items-pdf",
+                    "twinfireworks.com-2026-catalog-pdf")
 # Lists that aren't consumer products (pro-line articles), or a second reading of a list read by a newer reader.
 SKIP_DOCS = ("rkmfireworks-com-2026-articles-pyrotechnic-sheet",)
 
