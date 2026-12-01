@@ -10,10 +10,13 @@ def load(folder=None):
             except Exception: pass
     return clean(rows)
 
+# Sites with "fireworks" in the name that sell something else (an Italian hardware shop)
+NOT_FIREWORKS_STORES = {"diablofireworks.com"}
+
 def clean(rows):
     import sys as _s; _s.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
     from pf_builder.sources import normalize_gtin
-    rows = [r for r in rows if r.get("name") and len(r["name"]) < 160]
+    rows = [r for r in rows if r.get("name") and len(r["name"]) < 160 and r.get("store") not in NOT_FIREWORKS_STORES]
     # professional display (1.3G) and European items are not US consumer products
     rows = [r for r in rows if not (r.get("section") and r["section"] != "Consumer Fireworks")
             and not re.match(r"(?i)1\.3|F[234]|T[12]|P[12]", str(r.get("class") or ""))
