@@ -146,7 +146,7 @@ for pi, path in enumerate(sorted(glob.glob(tmp + "/p-*.png")), start=1):
             x0 = ws[st]["x"] if st < bw else ws[bw]["x"]
             # a code alone on its segment: the name is the segment just left of it on the same row
             left = [q for q in lines if q is not l and q["h"] >= 55 and abs(q["y"] - l["y"]) < 20 and 0 < l["x"] - q["x2"] < 400]
-            if bw == 0 and left: x0 = min(q["x"] for q in left)
+            if len(ws) == 1 and left: x0 = min(q["x"] for q in left)
             x2 = ws[bw]["x"] + ws[bw]["w"]
         else:
             x0, x2 = l["x"], l["x2"]
@@ -180,7 +180,8 @@ for pi, path in enumerate(sorted(glob.glob(tmp + "/p-*.png")), start=1):
             sm = re.match(r"(?i)size\s*[:;]\s*(.+?)\s*(?:in\b|$)", t)
             pm = re.search(r"(?i)packing\s*[:;]\s*(\d{1,3}\s*/\s*\d{1,3}(?:\s*/\s*\d{1,3})?)", t)
             cm = re.search(r"(?i)c[tf]n\s*size\s*[:;]\s*([\d.,]+)\s*cu", t)
-            if sm and not re.match(r"(?i)ctn", t): spec["unit_size"] = sm.group(1).strip() + " in"
+            if sm and not re.match(r"(?i)ctn", t):           # a leading Φ (diameter) reads as @, O, D or 0
+                spec["unit_size"] = re.sub(r"^(?:[@ODΦ]|0(?=\d))", "Φ", sm.group(1).strip()) + " in"
             if pm: spec["pack"] = re.sub(r"\s", "", pm.group(1))
             if cm: spec["carton_size"] = cm.group(1).replace(",", ".") + " cu.m"
             if sm or pm or cm or SPEC.match(t): continue
@@ -196,6 +197,7 @@ for pi, path in enumerate(sorted(glob.glob(tmp + "/p-*.png")), start=1):
             for k in ("unit_size", "pack", "carton_size"):
                 if b.get(k): a[k] = b[k]
             a["spec_shared"] = "/".join(b["codes"])
+            a["shared_with"] = b
     # gram badges
     for k, l in enumerate(lines):
         if re.fullmatch(r"GRAM", l["text"].strip().upper()) and prods:
@@ -229,7 +231,7 @@ for pi, path in enumerate(sorted(glob.glob(tmp + "/p-*.png")), start=1):
         sh = re.search(r"(\d+)\s*shots?\b", p["desc"], re.I)
         text = (p["name"] + " " + p["desc"]).lower()
         cat = next((c for c, pat in CATS if re.search(pat, text)), "")
-        qr = p.get("qr", "")
+        qr = p.get("qr", "") or (p["shared_with"].get("qr", "") if p.get("shared_with") else "")   # one QR for the pair
         video = qr if qr and youtube(qr) and allowed(qr) else ""
         for code in p["codes"]:
             extra = {}

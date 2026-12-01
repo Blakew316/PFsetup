@@ -105,6 +105,23 @@ def ocr_crop(img, box, wl):
 CODE_TOKEN = re.compile(r"^(?:R[AQ][0-9SOIBZ]{4,6}[A-Z]{0,2}(?:/[A-Z])*|MM-?[A-Z0-9]{3,9}(?:/[A-Z])*)$")
 
 
+def more_qr(path, have):
+    """Second QR pass (the 96-ppi codes are small): upscaled 3x, several thresholds."""
+    g = ImageOps.grayscale(Image.open(path))
+    seen = {q["u"] for q in have}
+    out = []
+    for sc in (3, 4):
+        big = g.resize((g.width * sc, g.height * sc), Image.LANCZOS)
+        for t in (None, 90, 120, 150, 180):
+            b = big if t is None else big.point(lambda v: 255 if v > t else 0)
+            for q in pyzbar.decode(b):
+                u = q.data.decode("utf-8", "replace").strip()
+                if u in seen: continue
+                seen.add(u)
+                out.append({"u": u, "x": (q.rect.left + q.rect.width / 2) / sc * S, "y": (q.rect.top + q.rect.height / 2) / sc * S})
+    return out
+
+
 def merge_words(a, b):
     """Words of a second OCR pass that do not overlap a first-pass word."""
     out = list(a)
@@ -463,6 +480,11 @@ if __name__ == "__main__":
         with Pool(3) as pool:
             pages += list(pool.imap_unordered(ocr_page, todo))
         pages = json.loads(json.dumps(sorted(pages, key=lambda p: p["pi"])))
+        json.dump(pages, open(CACHE, "w"))
+    if any(not p.get("qr2") and "index" not in p for p in pages):
+        for p in pages:
+            if p.get("qr2") or "index" in p: continue
+            p["qr"] += more_qr(imgs[p["pi"] - 1], p["qr"]); p["qr2"] = True
         json.dump(pages, open(CACHE, "w"))
     index, tables, cards = {}, [], []
     for p in pages:
