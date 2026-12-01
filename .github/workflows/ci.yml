@@ -35,6 +35,13 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric fetches its Android runtime jars into ~/.m2 at test time (outside Gradle's cache);
+      # downloading them on every run sometimes breaks off mid-transfer and fails the screenshot tests.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/app/build.gradle*', 'android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
       - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
