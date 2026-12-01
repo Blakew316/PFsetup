@@ -30,7 +30,8 @@ MAKER_DOCS = [("dominatorfireworks.com-", "Dominator Fireworks"), ("redrhinofire
               ("cuttingedgefireworks.com-", "Cutting Edge Fireworks"), ("greatgrizzly.com-", "Great Grizzly Fireworks"),
               ("royalpyrotechnie.com-", "Royal Pyrotechnie"), ("sfxfireworks.com-", "SFX Fireworks"),
               ("wwf-2024-catalog-pdf", "Flashing Fireworks"), ("shogunvulcan.com-", "Shogun Fireworks"),
-              ("t-skyfireworks-com-", "T-Sky Fireworks"), ("megabangerfireworks-com-", "Megabanger")]
+              ("t-skyfireworks-com-", "T-Sky Fireworks"), ("megabangerfireworks-com-", "Megabanger"),
+              ("getwinda.com-", "Winda Fireworks"), ("wincofireworks.com-", "Winco Fireworks"), ("wwf-2025-catalog-pdf", "Flashing Fireworks")]
 
 # Distributor lists that print the maker's own item number beside the brand (DM226 Dominator, TG0167 Top Gun,
 # P5179 Winda): the number is trusted only on rows where the list names the brand.
@@ -38,7 +39,8 @@ BRANDED_SKU_DOCS = ("rkmfireworks-com-2026-consumer-sheet", "fireworks1-com-2026
                     "squarespace-1.4g-consumer-inventory-2026-02-25-cwm", "flashingthunder.com-2026-catalog-pdf",
                     "kneppysfireworks-com-2026-wholesale-xlsx",
                     "starspanglednovelties-com-2026-stock-report-pdf", "schneitter-2024-winter-1.4g-pricelist",
-                    "official-virginia-2026-vdfp")
+                    "official-virginia-2026-vdfp", "herbiesfireworks-2026-item-xref",
+                    "lewsfireworks-com-2026-barcodes-retail-descriptions")
 # Lists that aren't consumer products (pro-line articles), or a second reading of a list read by a newer reader.
 SKIP_DOCS = ("rkmfireworks-com-2026-articles-pyrotechnic-sheet",)
 
