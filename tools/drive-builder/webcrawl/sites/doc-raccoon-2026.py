@@ -119,7 +119,7 @@ def merge_words(a, b):
 def index_columns(big, ws):
     """Index page: column strips from the header labels (ITEM NO. / NAME / PAGE), each OCR'd on its own (psm 6),
     then joined by line position."""
-    ys = [w["y"] for w in ws if w["t"].upper().strip(".:") in ("ITEM", "NAME", "PAGE", "NO")]
+    ys = [w["y"] for w in ws if w["t"].upper().strip(".:") in ("ITEM", "NAME", "PAGE", "NO", "HO", "KO")]
     if len(ys) < 4: return []
     hy = sorted(ys)[len(ys) // 2]
     band = big.crop((0, hy - 25, big.width, hy + 50)).point(lambda v: 255 if v > 120 else 0)
@@ -178,7 +178,7 @@ def ocr_page(args):
         big.point(lambda v: 255 if v > 140 else 0).save(f.name)
         ws = merge_words(ws, words(f.name))
     up = [w["t"].upper() for w in ws]
-    if sum(1 for i, t in enumerate(up) if t == "ITEM" and i + 1 < len(up) and up[i + 1].startswith("NO")) >= 3:
+    if sum(1 for i, t in enumerate(up) if t == "ITEM" and i + 1 < len(up) and re.match(r"^[NHKW]O\.?$", up[i + 1])) >= 3:
         rows = index_columns(big, ws)
         print(f"page {pi}: index {len(rows)}", flush=True)
         return {"pi": pi, "W": big.width, "index": rows, "words": [], "rereads": {}, "qr": []}
@@ -387,21 +387,32 @@ def tidy(s):
     return s
 
 
+TABS = [("Pro Line", r"PRO\s*(LINE|GJ|-)|COON PRO"), ("Canister Shells", r"CANISTER|SHELL"),
+        ("500G Assorted Case", r"500G ASSORTED"), ("Assortment", r"ORTMENT|ASSORT"), ("RDX Cake", r"RDX"),
+        ("500G Zipper Cake", r"ZIPPER"), ("200G Cake", r"200G"), ("500G Cake", r"[05]0G CAK|500G"),
+        ("Blue Series Cake", r"BLUE SERIES"), ("Silent Series Cake", r"SILENT"), ("Consumer Finale Set", r"FINALE"),
+        ("Fountain", r"FOUNTAIN"), ("Novelties", r"NOVELT"), ("Helicopter", r"HELICOP"), ("Roman Candle", r"CANDLE"),
+        ("Rockets", r"ROCKET"), ("Missile", r"MISSIL"), ("Smoke", r"SMOKE"), ("Sparkler", r"SPARKLER"),
+        ("Parachute", r"PARACHUTE"), ("Firecracker", r"FIRECRACKER|CRACKER"), ("Generic Fireworks", r"GENERIC")]
+
+
 def tab_cat(t):
-    t = re.sub(r"\s+", " ", t).strip()
-    return t.title() if re.search(r"[A-Z]{3}", t) else ""
+    t = re.sub(r"\s+", " ", t).upper()
+    return next((c for c, pat in TABS if re.search(pat, t)), "")
 
 
 if __name__ == "__main__":
     pdf = d.download(URL, "raccoon-2026-catalog.pdf")
-    if CACHE.exists():
-        pages = json.load(open(CACHE))
-    else:
-        tmp = tempfile.mkdtemp(prefix="raccoon-")
-        subprocess.run(["pdfimages", "-png", str(pdf), tmp + "/n"], check=True)
-        imgs = sorted(glob.glob(tmp + "/n-*.png"))
+    pages = json.load(open(CACHE)) if CACHE.exists() else []
+    tmp = tempfile.mkdtemp(prefix="raccoon-")
+    subprocess.run(["pdfimages", "-png", str(pdf), tmp + "/n"], check=True)
+    imgs = sorted(glob.glob(tmp + "/n-*.png"))
+    have = {p["pi"] for p in pages}
+    todo = [(pi, img) for pi, img in enumerate(imgs, start=1) if pi not in have]
+    if todo:
         with Pool(3) as pool:
-            pages = sorted(pool.imap_unordered(ocr_page, list(enumerate(imgs, start=1))), key=lambda p: p["pi"])
+            pages += list(pool.imap_unordered(ocr_page, todo))
+        pages = json.loads(json.dumps(sorted(pages, key=lambda p: p["pi"])))
         json.dump(pages, open(CACHE, "w"))
     index, tables, cards = {}, [], []
     for p in pages:
@@ -415,9 +426,10 @@ if __name__ == "__main__":
             continue
         segs = segments(p["words"])
         W = p["W"]
-        for t in parse_tables(segs, W):
+        tb = parse_tables(segs, W)
+        for t in tb:
             t["pdf_page"] = p["pi"]; tables.append(t)
-        cs = parse_cards(p, segs, W)
+        cs = [] if tb else parse_cards(p, segs, W)
         assign_desc(cs, segs, W)
         tabs = {"L": side_tab(segs, W, "L"), "R": side_tab(segs, W, "R")}
         # QR -> nearest card, greedy
@@ -445,6 +457,8 @@ if __name__ == "__main__":
         if not code and not name: continue
         if not code:
             continue                                        # card without a readable item number: not kept
+        if code not in known and not (re.search(r"[A-Za-z]{3,}", name) and not re.search(r"\d{3}", name)):
+            continue                                        # number from an assortment contents list, no card
         f = card_fields(c)
         desc = " ".join(t for _, _, t in sorted(c["desc"]))
         qr = c.get("qr", "")
