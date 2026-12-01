@@ -11,7 +11,7 @@ def load(folder=None):
     return clean(rows)
 
 # Sites with "fireworks" in the name that sell something else (an Italian hardware shop)
-NOT_FIREWORKS_STORES = {"diablofireworks.com"}
+NOT_FIREWORKS_STORES = {"diablofireworks.com", "rocky-roads-housing-foundation-inc.square.site"}
 
 def clean(rows):
     import sys as _s; _s.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
