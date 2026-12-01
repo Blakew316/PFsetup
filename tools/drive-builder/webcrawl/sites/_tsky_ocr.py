@@ -290,6 +290,7 @@ def run(pdf, code_re, workers=3, cache=None):
             res.append(r)
             print(f"page {r['pi']}: {'index ' + str(len(r['index'])) if 'index' in r else str(len(r['prods'])) + ' items'}", flush=True)
     res.sort(key=lambda r: r["pi"])
+    import shutil; shutil.rmtree(tmp, ignore_errors=True)
     pages = [r for r in res if "prods" in r]
     index = [dict(rec, pdf_page=r["pi"]) for r in res if "index" in r for rec in r["index"]]
     if cache: json.dump({"pages": pages, "index": index}, open(cache, "w"))
@@ -338,7 +339,9 @@ def pick_code(votes, known, name_ocr=""):
 
 
 def titlecase(s):
-    s = s.title()
+    s = re.sub(r"(\d)1NCH\b", r"\1 INCH", s)
+    s = re.sub(r"(\d)\s*INCH\b", r"\1 INCH", s)
+    s = re.sub(r"\s+\)", ")", s).title()
     s = re.sub(r"(\w)['’]([A-Z])\b", lambda m: m.group(1) + "'" + m.group(2).lower(), s)
     s = re.sub(r"(\w)'(Ll|Re|Ve|T)\b", lambda m: m.group(1) + "'" + m.group(2).lower(), s)
     s = re.sub(r"\b(Usa|Ufo|Rwb|Ii|Iii|Ak|Diy|Tnt|Ti|Usaf|Mc)\b", lambda m: m.group(1).upper(), s)
@@ -431,6 +434,7 @@ def build_rows(pages, index, store, url, brand_of, ranges, section_of, price_not
         page = e.get("page")
         cat = contents_cat(page, ranges) or canon(p.get("heading", ""))
         qr = p.get("qr", "")
+        if not re.match(r"https?://[^/]+/.+", qr): qr = ""        # site home pages and non-links are not product QRs
         video, video_qr = "", ""
         if qr:
             if youtube(qr) and video_allowed(qr): video = qr

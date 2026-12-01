@@ -31,7 +31,7 @@ STORE = "raccoonfireworksusa-com-2026-catalog-pdf"
 S = 2
 CACHE = d.WORK / "cache" / "ocr-raccoon-2026.json"
 RA_OK = re.compile(r"^RA\d{4,6}(?:[A-Z]{1,2}(?:/[A-Z])*)?$")
-MM_OK = re.compile(r"^MM(?:-?(?:[A-Z]{1,3})?\d{3,6}|L\d{3}|[A-Z]{1,2}\d{3,5})[A-Z]{0,2}(?:/[A-Z])*$")
+MM_OK = re.compile(r"^MM(?:-?(?:[A-Z]{1,3})?\d{3,6}|L\d{3}|[A-Z]{1,2}\d{3,5})(?:[A-Z]{0,2}|C\d{1,3}C?)(?:/[A-Z])*$")
 SPEC = re.compile(r"(?i)^(unit\s*size|duration|packing|case\s*size|c[a-z]{2}e\s*size)")
 
 
@@ -41,17 +41,25 @@ def ok_code(c):
 
 def fix_code(c):
     c = c.strip(" .,:;|_").upper().replace("—", "-").replace("–", "-")
-    m = re.match(r"^R[AQ]([0-9SOIBZ]{4,6})([A-Z]{0,2}(?:/[A-Z])*)$", c)
+    m = re.match(r"^R[AQ4]([0-9SOIBZGTDN]{4,7})((?:[A-D]|[A-D]/[A-D8](?:/[A-D8])*)?)$", c)
     if m:
-        return "RA" + m.group(1).translate(str.maketrans("SOIBZ", "50182")) + m.group(2)
-    m = re.match(r"^MM(-?)([A-Z]{0,3})([0-9SOIB]{3,6})([A-Z]{0,2}(?:/[A-Z])*)$", c)
+        raw, suf = m.group(1), m.group(2)
+        if not suf and len(raw) >= 5 and raw[-1] in "ABCD": raw, suf = raw[:-1], raw[-1]
+        digits = raw.translate(str.maketrans("SOIBZGTDN", "501826701"))
+        if 4 <= len(digits) <= 6:
+            return "RA" + digits + suf.replace("8", "B")
+    c = re.sub(r"/8\b", "/B", c)
+    m = re.match(r"^MM(-?)([A-Z]{0,3})([0-9SOIB]{3,6})((?:[A-Z]{0,2}|C\d{1,3}C?)(?:/[A-Z])*)$", c)
     if m:
-        return "MM" + m.group(1) + m.group(2) + m.group(3).translate(str.maketrans("SOIB", "5018")) + m.group(4)
+        pre, dg, suf = m.group(2), m.group(3), m.group(4)
+        if not suf and dg[-1] == "B" and len(dg) > 3: dg, suf = dg[:-1], "B"
+        if pre and pre[-1] in "IO": dg = pre[-1] + dg; pre = pre[:-1]
+        return "MM" + m.group(1) + pre + dg.translate(str.maketrans("SOIB", "5018")) + suf
     return c
 
 
-def words(path):
-    out = subprocess.run(["tesseract", path, "-", "--psm", "3", "tsv"], capture_output=True, text=True).stdout
+def words(path, psm="3", wl=None):
+    out = subprocess.run(["tesseract", path, "-", "--psm", psm] + (["-c", "tessedit_char_whitelist=" + wl] if wl else []) + ["tsv"], capture_output=True, text=True).stdout
     ws = []
     for r in csv.DictReader(io.StringIO(out), delimiter="\t", quoting=csv.QUOTE_NONE):
         if r["level"] != "5" or not (r["text"] or "").strip(): continue
@@ -97,6 +105,85 @@ def ocr_crop(img, box, wl):
 CODE_TOKEN = re.compile(r"^(?:R[AQ][0-9SOIBZ]{4,6}[A-Z]{0,2}(?:/[A-Z])*|MM-?[A-Z0-9]{3,9}(?:/[A-Z])*)$")
 
 
+def more_qr(path, have):
+    """Second QR pass (the 96-ppi codes are small): upscaled 3x, several thresholds."""
+    g = ImageOps.grayscale(Image.open(path))
+    seen = {q["u"] for q in have}
+    out = []
+    for sc in (3, 4):
+        big = g.resize((g.width * sc, g.height * sc), Image.LANCZOS)
+        for t in (None, 90, 120, 150, 180):
+            b = big if t is None else big.point(lambda v: 255 if v > t else 0)
+            for q in pyzbar.decode(b):
+                u = q.data.decode("utf-8", "replace").strip()
+                if u in seen: continue
+                seen.add(u)
+                out.append({"u": u, "x": (q.rect.left + q.rect.width / 2) / sc * S, "y": (q.rect.top + q.rect.height / 2) / sc * S})
+    return out
+
+
+def merge_words(a, b):
+    """Words of a second OCR pass that do not overlap a first-pass word."""
+    out = list(a)
+    for w in b:
+        if any(min(w["x"] + w["w"], v["x"] + v["w"]) - max(w["x"], v["x"]) > 0.3 * min(w["w"], v["w"]) and
+               min(w["y"] + w["h"], v["y"] + v["h"]) - max(w["y"], v["y"]) > 0.3 * min(w["h"], v["h"]) for v in a):
+            continue
+        out.append(w)
+    return out
+
+
+def index_columns(big, ws):
+    """Index page: column strips from the header labels (ITEM NO. / NAME / PAGE), each OCR'd on its own (psm 6),
+    then joined by line position."""
+    ys = [w["y"] for w in ws if w["t"].upper().strip(".:") in ("ITEM", "NAME", "PAGE", "NO", "HO", "KO")]
+    if len(ys) < 4: return []
+    hy = sorted(ys)[len(ys) // 2]
+    band = big.crop((0, hy - 25, big.width, hy + 50)).point(lambda v: 255 if v > 120 else 0)
+    heads = []
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        band.save(f.name)
+        for w in words(f.name, "6"):
+            t = w["t"].upper().strip(".:,")
+            role = ("code" if re.match(r"^[I1T|]?T?EM$", t) else "name" if re.search(r"AME$", t) and len(t) <= 5 else
+                    "page" if re.match(r"^P?AGE$", t) else None)
+            if role: heads.append((role, {"x": w["x"], "y": hy}))
+    heads.sort(key=lambda h: h[1]["x"])
+    W = big.width
+    lines = {}
+    for k, (role, w) in enumerate(heads):
+        x0 = w["x"] - 20
+        x1 = heads[k + 1][1]["x"] - 20 if k + 1 < len(heads) else min(W, w["x"] + 260)
+        if role == "page": x1 = min(x1, w["x"] + 180)
+        strip = big.crop((max(0, x0), hy + 45, x1, big.height - 30)).point(lambda v: 255 if v > 150 else 0)
+        strip = strip.resize((strip.width * 3 // 2, strip.height * 3 // 2), Image.LANCZOS)
+        with tempfile.NamedTemporaryFile(suffix=".png") as f:
+            strip.save(f.name)
+            wl = {"code": "RAM-0123456789/BCDEFGHKLNPSTW", "page": "P0123456789"}.get(role)
+            for v in words(f.name, "6", wl):
+                lines.setdefault((k, role), []).append(dict(v, y=v["y"] * 2 / 3, x=v["x"] * 2 / 3 + x0))
+    rows = []
+    for k, (role, w) in enumerate(heads):
+        if role != "code": continue
+        grp = [j for j in range(max(0, k - 1), min(len(heads), k + 3)) if j != k]
+        name_k = next((j for j in grp if heads[j][0] == "name" and (j == k + 1 or (j == k - 1 and k + 1 < len(heads) and heads[k + 1][0] == "page"))), None)
+        page_k = next((j for j in grp if heads[j][0] == "page" and j > k), None)
+        def by_line(key):
+            ls = []
+            for v in sorted(lines.get(key, []), key=lambda v: v["y"]):
+                if ls and abs(ls[-1][0] - v["y"]) < 10: ls[-1][1].append(v)
+                else: ls.append([v["y"], [v]])
+            return [(y, " ".join(x["t"] for x in sorted(vs, key=lambda x: x["x"]))) for y, vs in ls]
+        codes = by_line((k, "code"))
+        names = by_line((name_k, "name")) if name_k is not None else []
+        pages = by_line((page_k, "page")) if page_k is not None else []
+        near = lambda ls, y: min(ls, key=lambda l: abs(l[0] - y)) if ls and min(abs(l[0] - y) for l in ls) < 14 else (0, "")
+        for y, c in codes:
+            pm = re.search(r"P?\s?(\d{3})\b", near(pages, y)[1])
+            rows.append((c.split()[0] if c.split() else "", near(names, y)[1], int(pm.group(1)) if pm else None))
+    return rows
+
+
 def ocr_page(args):
     pi, path = args
     img = Image.open(path).convert("RGB")
@@ -105,6 +192,13 @@ def ocr_page(args):
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
         big.save(f.name)
         ws = words(f.name)
+        big.point(lambda v: 255 if v > 140 else 0).save(f.name)
+        ws = merge_words(ws, words(f.name))
+    up = [w["t"].upper() for w in ws]
+    if sum(1 for i, t in enumerate(up) if t == "ITEM" and i + 1 < len(up) and re.match(r"^[NHKW]O\.?$", up[i + 1])) >= 3:
+        rows = index_columns(big, ws)
+        print(f"page {pi}: index {len(rows)}", flush=True)
+        return {"pi": pi, "W": big.width, "index": rows, "words": [], "rereads": {}, "qr": []}
     # re-read every code-looking word from a crop (dark text) and keep the readings
     rereads = {}
     for i, w in enumerate(ws):
@@ -160,20 +254,35 @@ def side_tab(segs, W, side):
     return " ".join(out[:4])
 
 
-def parse_tables(segs, W):
+def header_words(img_path, y):
+    """Table header (white on blue): re-read the band around y from an inverted crop."""
+    g = ImageOps.grayscale(Image.open(img_path))
+    big = g.resize((g.width * S, g.height * S), Image.LANCZOS)
+    band = ImageOps.invert(big.crop((0, max(0, y - 50), big.width, y + 90))).point(lambda v: 255 if v > 100 else 0)
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        band.save(f.name)
+        return [dict(w, y=w["y"] + max(0, y - 50)) for w in words(f.name, "11")]
+
+
+def parse_tables(segs, W, hdr=lambda y: []):
     """Pro line / 1.3G tables: header row with 'Item' and 'Name'."""
     out = []
     heads = [s for s in segs if re.search(r"(?i)\bItem\s*(#|No)", s["text"])]
     for h in heads:
-        row = [s for s in segs if abs(s["y"] - h["y"]) < 40]
+        row = [w for s in segs if abs(s["y"] - h["y"]) < 45 for w in s["words"]] + hdr(h["y"])
+        row.sort(key=lambda w: w["x"])
         cols = {}
-        for s in row:
-            t = s["text"].lower()
-            for k, pat in (("item", r"item\s*(#|no)"), ("name", r"\bname"), ("shots", r"shots"), ("caliber", r"calib"),
-                           ("perf", r"perform|effect|descr"), ("duration", r"durat"), ("packing", r"pack"),
-                           ("usize", r"unit\s*size.*inch|inch")):
-                if re.search(pat, t) and k not in cols:
-                    cols[k] = (s["x"] + s["x2"]) / 2
+        for i, w in enumerate(row):
+            t = w["t"].lower()
+            nxt = row[i + 1]["t"].lower() if i + 1 < len(row) else ""
+            k = ("item" if t.startswith("item") and (nxt.startswith("#") or nxt.startswith("no") or "#" in t) else
+                 "name" if t.startswith("name") else "shots" if t.startswith("shot") else "caliber" if t.startswith("calib") else
+                 "perf" if t.startswith(("perform", "effect", "descr")) else "duration" if t.startswith("durat") else
+                 "packing" if t.startswith("pack") else "usize" if "inch" in t else
+                 "usize_mm" if "(mm" in t or t == "(mm)" else "cbm" if t.startswith("cbm") else
+                 "weight" if t.startswith(("gross", "weight")) else "no" if t in ("no.", "no") and not cols else None)
+            if k and k not in cols:
+                cols[k] = w["x"] + w["w"] / 2 + (25 if k == "item" else 0)
         if "item" not in cols or "name" not in cols: continue
         xs = sorted(cols.items(), key=lambda kv: kv[1])
         def col_of(x):
@@ -188,8 +297,9 @@ def parse_tables(segs, W):
         title = " ".join(s["text"] for s in sorted(tit, key=lambda s: (round(s["y"] / 40), s["x"]))[:6]) if tit else ""
         for k, c in enumerate(codes):
             cy = (c["y"] + c["y2"]) / 2
-            top = (cy + (codes[k - 1]["y"] + codes[k - 1]["y2"]) / 2) / 2 if k else h["y2"] + 5
-            bot = (cy + (codes[k + 1]["y"] + codes[k + 1]["y2"]) / 2) / 2 if k + 1 < len(codes) else cy + (cy - top)
+            ny = [(o["y"] + o["y2"]) / 2 for o in codes]
+            top = (cy + ny[k - 1]) / 2 if k else cy - ((ny[1] - cy) / 2 if len(ny) > 1 else 60)
+            bot = (cy + ny[k + 1]) / 2 if k + 1 < len(codes) else cy + (cy - top)
             cells = {}
             for s in segs:
                 if s is c or not (lo <= s["x"] < hi) or not (top <= (s["y"] + s["y2"]) / 2 < bot): continue
@@ -236,6 +346,31 @@ def parse_cards(page, segs, W):
     return cards
 
 
+def name_cards(page, segs, cards):
+    """Cards whose item number was not read: a large-type name with 'Unit Size:' right below it."""
+    taken = {id(c["name_seg"]) for c in cards if c["name_seg"]}
+    out = []
+    for n in segs:
+        if id(n) in taken or n["h"] < 40 or not re.search(r"[A-Za-z]{3}", n["text"]): continue
+        if SPEC.match(n["text"]): continue
+        sp = [m for m in segs if 0 <= m["y"] - n["y2"] < 110 and abs(m["x"] - n["x"]) < 60 and SPEC.match(m["text"])]
+        if not sp: continue
+        above = [m for m in segs if 0 <= n["y"] - m["y2"] < 70 and abs(m["x"] - n["x"]) < 60]
+        votes = [fix_code(m["text"].split()[0]) for m in above if m["text"].split()]
+        specs = [m for m in segs if 0 <= m["y"] - n["y2"] < 260 and -60 < m["x"] - n["x"] < 700 and SPEC.match(m["text"])] or sp
+        vals = []
+        for q in specs:
+            vals += [m for m in segs if m not in specs and abs(m["y"] - q["y"]) < 0.5 * q["h"] and 0 < m["x"] - q["x2"] < 160]
+        shots = [m for m in above for _ in [0] if re.search(r"(?i)shots?", m["text"])]
+        bottom = max(m["y2"] for m in specs + vals)
+        out.append({"votes": votes, "seg": n, "name_seg": n, "name": n["text"],
+                    "shots": (re.search(r"(\d+)", shots[0]["text"]).group(1) if shots and re.search(r"\d+", shots[0]["text"]) else ""),
+                    "gram": "", "spec": " ".join(m["text"] for m in sorted(specs + vals, key=lambda m: (m["y"], m["x"]))),
+                    "used": [n] + specs + vals + above, "box": (n["x"], n["y"] - 60, max(m["x2"] for m in [n] + specs + vals), bottom),
+                    "desc": [], "by_name": True})
+    return out
+
+
 def card_fields(c):
     t = c["spec"]
     g = lambda pat: (re.search(pat, t, re.I).group(1).strip() if re.search(pat, t, re.I) else "")
@@ -275,6 +410,8 @@ def assign_desc(cards, segs, W):
 
 def best_code(votes, known, name):
     cands = [v for v in votes if ok_code(v)]
+    agree = [v for v in set(cands) if cands.count(v) >= 2]
+    if agree: return agree[0]                     # the card's own number, read alike twice: trusted over the index
     inidx = [v for v in cands if v in known]
     if not inidx:
         # variant lists in the index ('RA2401C', 'MM-RM1807A/B/C/D'): a reading that starts one
@@ -306,36 +443,69 @@ def tidy(s):
     return s
 
 
+TABS = [("Pro Line", r"PRO\s*(LINE|GJ|-)|COON PRO"), ("Canister Shells", r"CANISTER|SHELL"),
+        ("500G Assorted Case", r"500G ASSORTED"), ("Assortment", r"ORTMENT|ASSORT"), ("RDX Cake", r"RDX"),
+        ("500G Zipper Cake", r"ZIPPER"), ("200G Cake", r"200G"), ("500G Cake", r"[05]0G CAK|500G"),
+        ("Blue Series Cake", r"BLUE SERIES"), ("Silent Series Cake", r"SILENT"), ("Consumer Finale Set", r"FINALE"),
+        ("Fountain", r"FOUNTAIN"), ("Novelties", r"NOVELT"), ("Helicopter", r"HELICOP"), ("Roman Candle", r"CANDLE"),
+        ("Rockets", r"ROCKET"), ("Missile", r"MISSIL"), ("Smoke", r"SMOKE"), ("Sparkler", r"SPARKLER"),
+        ("Parachute", r"PARACHUTE"), ("Firecracker", r"FIRECRACKER|CRACKER"), ("Generic Fireworks", r"GENERIC")]
+
+
+def pro_cat(title):
+    t = re.sub(r"\s+", " ", title).upper()
+    if not re.search(r"PRO|1\.[34]G|14G|13G|DISPLAY", t): return ""
+    kind = next((c for c, pat in (("Single Shot", r"SINGLE SHOT"), ("Close Proximity", r"CLOSE PROX"), ("Bulk Shell", r"BULK SHELL"),
+                                  ("Slice Cake", r"SLICE"), ("Compound Cake", r"COMPOUND"), ("Blue Series Cake", r"BLUE SERIES"),
+                                  ("RWB Series Cake", r"PATRIOTIC|RWB"), ("Display Shell", r"DISPLAY SHELL|SHELL"),
+                                  ("Cake", r"CAKE")) if re.search(pat, t)), "")
+    grade = "1.3G" if re.search(r"1\.?3G|PROFESSIONAL|DISPLAY", t) else "1.4G Pro Line"
+    return f"{grade} {kind}".strip()
+
+
 def tab_cat(t):
-    t = re.sub(r"\s+", " ", t).strip()
-    return t.title() if re.search(r"[A-Z]{3}", t) else ""
+    t = re.sub(r"\s+", " ", t).upper()
+    return next((c for c, pat in TABS if re.search(pat, t)), "")
 
 
 if __name__ == "__main__":
     pdf = d.download(URL, "raccoon-2026-catalog.pdf")
-    if CACHE.exists():
-        pages = json.load(open(CACHE))
-    else:
-        tmp = tempfile.mkdtemp(prefix="raccoon-")
-        subprocess.run(["pdfimages", "-png", str(pdf), tmp + "/n"], check=True)
-        imgs = sorted(glob.glob(tmp + "/n-*.png"))
+    pages = json.load(open(CACHE)) if CACHE.exists() else []
+    tmp = tempfile.mkdtemp(prefix="raccoon-")
+    subprocess.run(["pdfimages", "-png", str(pdf), tmp + "/n"], check=True)
+    imgs = sorted(glob.glob(tmp + "/n-*.png"))
+    have = {p["pi"] for p in pages}
+    todo = [(pi, img) for pi, img in enumerate(imgs, start=1) if pi not in have]
+    if todo:
         with Pool(3) as pool:
-            pages = sorted(pool.imap_unordered(ocr_page, list(enumerate(imgs, start=1))), key=lambda p: p["pi"])
+            pages += list(pool.imap_unordered(ocr_page, todo))
+        pages = json.loads(json.dumps(sorted(pages, key=lambda p: p["pi"])))
+        json.dump(pages, open(CACHE, "w"))
+    if any(not p.get("qr2") and "index" not in p for p in pages):
+        for p in pages:
+            if p.get("qr2") or "index" in p: continue
+            p["qr"] += more_qr(imgs[p["pi"] - 1], p["qr"]); p["qr2"] = True
         json.dump(pages, open(CACHE, "w"))
     index, tables, cards = {}, [], []
     for p in pages:
+        if "index" in p:
+            for code, name, pg in p["index"]:
+                code = fix_code(code)
+                if ok_code(code) and name:
+                    e = index.setdefault(code, {"names": [], "pages": []})
+                    e["names"].append(name)
+                    if pg: e["pages"].append(pg)
+            continue
         segs = segments(p["words"])
         W = p["W"]
-        if sum(1 for s in segs if re.search(r"ITEM\s*NO", s["text"].upper())) >= 2 and \
-                sum(1 for s in segs if re.search(r"\bPAGE\b", s["text"].upper())) >= 2:
-            for code, name, pg in parse_index(segs):
-                if ok_code(code):
-                    e = index.setdefault(code, {"names": [], "pages": []})
-                    e["names"].append(name); e["pages"].append(pg)
-            continue
-        for t in parse_tables(segs, W):
+        tb = parse_tables(segs, W)
+        if tb:                                   # header re-read from an inverted crop when it gives as many rows
+            tb2 = parse_tables(segs, W, lambda y, _p=imgs[p["pi"] - 1]: header_words(_p, y))
+            if len(tb2) >= len(tb): tb = tb2
+        for t in tb:
             t["pdf_page"] = p["pi"]; tables.append(t)
-        cs = parse_cards(p, segs, W)
+        cs = [] if tb else parse_cards(p, segs, W)
+        cs += [] if tb else name_cards(p, segs, cs)
         assign_desc(cs, segs, W)
         tabs = {"L": side_tab(segs, W, "L"), "R": side_tab(segs, W, "R")}
         # QR -> nearest card, greedy
@@ -354,20 +524,56 @@ if __name__ == "__main__":
             c["tab"] = tabs["L" if c["box"][0] < W / 2 else "R"]
             # printed page number: spread = two printed pages
             cards.append(c)
+    # the two indexes (by number, by name) read one item number differently now and then: same name and a
+    # near-identical number -> one entry (the reading seen more often)
+    norm = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    byname = {}
+    for k, v in index.items():
+        byname.setdefault(norm(max(set(v["names"]), key=v["names"].count)), []).append(k)
+    for nm, ks in byname.items():
+        if len(ks) < 2 or not nm: continue
+        ks.sort(key=lambda k: -len(index[k]["names"]))
+        for k in ks[1:]:
+            if k in index and difflib.SequenceMatcher(None, k, ks[0]).ratio() >= 0.7:
+                index[ks[0]]["names"] += index[k]["names"]; index[ks[0]]["pages"] += index[k]["pages"]
+                del index[k]
     known = {k: max(set(v["names"]), key=v["names"].count) for k, v in index.items()}
-    kpage = {k: max(set(v["pages"]), key=v["pages"].count) for k, v in index.items()}
+    kpage = {k: max(set(v["pages"]), key=v["pages"].count) if v["pages"] else None for k, v in index.items()}
+    name_code = {}
+    for k, n in known.items(): name_code.setdefault(norm(n), []).append(k)
     rows, seen = [], {}
+    onpage = {}
+    for k, pg in kpage.items():
+        if pg: onpage.setdefault((pg + 3) // 2, []).append(k)       # printed pages 19+20 = pdf spread 11
     for c in cards:
         code = best_code(c["votes"], known, c["name"])
         name = tidy(c["name"])
+        if c.get("by_name") and code not in known:
+            cand = [(difflib.SequenceMatcher(None, norm(name), norm(known[k])).ratio(), k) for k in onpage.get(c["pdf_page"], []) if k in known and k not in seen]
+            cand = [x for x in cand if x[0] >= 0.75]
+            cand += [(r_, k) for k in known if not kpage.get(k) and k not in seen
+                     for r_ in [difflib.SequenceMatcher(None, norm(name), norm(known[k])).ratio()] if r_ >= 0.88]
+            if not cand: continue
+            code = max(cand)[1]
+        if code and code not in known and len(name_code.get(norm(name), [])) == 1:
+            k = name_code[norm(name)][0]
+            good = [v for v in c["votes"] if ok_code(v)]
+            if good.count(code) >= 2 and k not in seen:      # clear card reading: the index entry was misread
+                known[code], kpage[code] = known.pop(k), kpage.pop(k)
+            else:
+                code = k
         if not code and not name: continue
         if not code:
             continue                                        # card without a readable item number: not kept
+        if code not in known and not (re.search(r"[A-Za-z]{3,}", name) and not re.search(r"\d{3}", name)):
+            continue                                        # number from an assortment contents list, no card
         f = card_fields(c)
         desc = " ".join(t for _, _, t in sorted(c["desc"]))
         qr = c.get("qr", "")
         video = qr if qr and youtube(qr) and allowed(qr) else ""
-        r = d.row(STORE, URL, name=known.get(code) or name, name_ocr=name,
+        iname = known.get(code, "")
+        nm = name if (name and (not iname or difflib.SequenceMatcher(None, norm(name), norm(iname)).ratio() >= 0.85)) else (iname or name)
+        r = d.row(STORE, URL, name=nm, name_index=iname, name_ocr=name,
                   brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
                   sku=code if ok_code(code) else "", category=tab_cat(c["tab"]), shots=c["shots"],
                   duration=(f["duration"] + " s") if f["duration"] else "", description=tidy(desc), video=video,
@@ -385,18 +591,25 @@ if __name__ == "__main__":
     for t in tables:
         code = t["code"]
         if not ok_code(code) or code in seen: continue
-        title = re.sub(r"\s+", " ", t["title"]).strip()
+        title = pro_cat(t["title"])
+        if not title: continue                               # contents table of an assortment, not a product list
         dur = re.search(r"(\d+)", t["duration"])
         r = d.row(STORE, URL, name=tidy(t["name"]), brand="Raccoon Fireworks", sku=code,
-                  category=title.title(), shots=re.sub(r"\D", "", t["shots"])[:4], duration=(dur.group(1) + " s") if dur else "",
+                  category=title, shots=re.sub(r"\D", "", t["shots"])[:4], duration=(dur.group(1) + " s") if dur else "",
                   description=tidy(t["desc"]), video="", pack=re.sub(r"\s", "", t["pack"]), caliber=t["caliber"],
                   unit_size=t["usize"], pdf_page=t["pdf_page"], catalog_section="Pro Line / professional table",
                   case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
         seen[code] = r; rows.append(r)
+    pagecat = {}
+    for r in rows:
+        if r.get("catalog_page") and r["category"]: pagecat.setdefault(r["catalog_page"], []).append(r["category"])
     for code, name in known.items():
         if code in seen: continue
+        pc = pagecat.get(kpage.get(code), [])
         r = d.row(STORE, URL, name=tidy(name), brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
                   sku=code, catalog_page=kpage.get(code), detail="index entry only (no card read)",
+                  category=max(set(pc), key=pc.count) if pc else "",
                   case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
         seen[code] = r; rows.append(r)
+    import shutil; shutil.rmtree(tmp, ignore_errors=True)
     d.write("raccoon-2026", rows)
