@@ -1,0 +1,402 @@
+"""Raccoon Fireworks 2026 full product catalogue PDF (85 pdf pages = two-page spreads, image-only: one 96-ppi
+2560x960 JPEG per spread, no text layer). Each spread is upscaled 2x and OCR'd with tesseract (--psm 3); the
+word boxes are regrouped into text segments by their own gaps (tesseract's lines run across columns here).
+Three kinds of pages:
+- consumer item cards (Raccoon RA..., Monkey Mania MM... section): item number line ('RA53676', '9 SHOTS' beside
+  it, '350G' badge above), the name in large type below, then 'Unit Size:', 'Duration (sec):', 'Packing:',
+  'Case Size (cbm):' and a short description paragraph (beside or below; each paragraph goes to the nearest card).
+  The item number is re-read from a whitelisted crop and checked against the index (with the name as tie-break).
+  Category = the vertical tab on the page edge ('RDX CAKE', 'SMOKE ITEMS').
+- the item index at the end (ITEM NO. | NAME | PAGE, sorted both by number and by name): the master list for the
+  consumer items (names, printed page).
+- Pro Line / 1.3G tables (No. | Item # | Name | Caliber | Shots | Performance | Duration | Packing | ...): one row
+  per item number, cells taken by the header columns; category = the page title ('RACCOON PRO LINE CAKE').
+QR codes (pyzbar) go to the nearest card; YouTube links become `video`, other targets `video_qr`.
+brand: MM... items Monkey Mania Fireworks, everything else Raccoon Fireworks. sku kept only in the maker's patterns
+(RA + 4-6 digits + optional letters / variant list; MM, MM- or MML/MMW/MMT + number). No UPCs or prices in the
+catalogue. OCR word boxes are cached in <webcrawl>/cache/ocr-raccoon-2026.json (delete to re-OCR)."""
+import os as _os
+_WORK = _os.environ.get("PF_CRAWL_DIR", _os.path.expanduser("~/.cache/pf-crawl"))
+_HERE_PARENT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # webcrawl/
+_DRIVE_BUILDER = _os.path.dirname(_HERE_PARENT)
+import sys, re, csv, io, subprocess, tempfile, glob, json, difflib; sys.path.insert(0, __import__("os").path.dirname(__file__))
+import _docfetch as d
+from multiprocessing import Pool
+from PIL import Image, ImageOps
+from pyzbar import pyzbar
+
+_os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+URL = "https://raccoonfireworksusa.com/wp-content/uploads/2026/08/2026-raccoon-product-catalog.pdf"
+STORE = "raccoonfireworksusa-com-2026-catalog-pdf"
+S = 2
+CACHE = d.WORK / "cache" / "ocr-raccoon-2026.json"
+RA_OK = re.compile(r"^RA\d{4,6}(?:[A-Z]{1,2}(?:/[A-Z])*)?$")
+MM_OK = re.compile(r"^MM(?:-?(?:[A-Z]{1,3})?\d{3,6}|L\d{3}|[A-Z]{1,2}\d{3,5})[A-Z]{0,2}(?:/[A-Z])*$")
+SPEC = re.compile(r"(?i)^(unit\s*size|duration|packing|case\s*size|c[a-z]{2}e\s*size)")
+
+
+def ok_code(c):
+    return bool(RA_OK.match(c) or MM_OK.match(c))
+
+
+def fix_code(c):
+    c = c.strip(" .,:;|_").upper().replace("—", "-").replace("–", "-")
+    m = re.match(r"^R[AQ]([0-9SOIBZ]{4,6})([A-Z]{0,2}(?:/[A-Z])*)$", c)
+    if m:
+        return "RA" + m.group(1).translate(str.maketrans("SOIBZ", "50182")) + m.group(2)
+    m = re.match(r"^MM(-?)([A-Z]{0,3})([0-9SOIB]{3,6})([A-Z]{0,2}(?:/[A-Z])*)$", c)
+    if m:
+        return "MM" + m.group(1) + m.group(2) + m.group(3).translate(str.maketrans("SOIB", "5018")) + m.group(4)
+    return c
+
+
+def words(path):
+    out = subprocess.run(["tesseract", path, "-", "--psm", "3", "tsv"], capture_output=True, text=True).stdout
+    ws = []
+    for r in csv.DictReader(io.StringIO(out), delimiter="\t", quoting=csv.QUOTE_NONE):
+        if r["level"] != "5" or not (r["text"] or "").strip(): continue
+        ws.append({"t": r["text"], "x": int(r["left"]), "y": int(r["top"]), "w": int(r["width"]), "h": int(r["height"])})
+    return ws
+
+
+def segments(ws, gap=1.6):
+    segs = []
+    for w in sorted(ws, key=lambda w: w["x"]):
+        cy = w["y"] + w["h"] / 2
+        best = None
+        for s in segs:
+            l = s[-1]
+            hh = max(l["h"], w["h"])
+            if abs(l["h"] - w["h"]) > 0.6 * hh: continue
+            if abs((l["y"] + l["h"] / 2) - cy) < 0.45 * hh and -5 <= w["x"] - (l["x"] + l["w"]) <= gap * hh:
+                best = s; break
+        if best is not None: best.append(w)
+        else: segs.append([w])
+    out = []
+    for s in segs:
+        hs = sorted(v["h"] for v in s)
+        out.append({"text": " ".join(v["t"] for v in s), "words": s, "x": s[0]["x"], "y": min(v["y"] for v in s),
+                    "x2": max(v["x"] + v["w"] for v in s), "y2": max(v["y"] + v["h"] for v in s), "h": hs[len(hs) // 2]})
+    return sorted(out, key=lambda l: (l["y"], l["x"]))
+
+
+def ocr_crop(img, box, wl):
+    x0, y0, x1, y1 = box
+    c = img.crop((max(0, x0 - 8), max(0, y0 - 8), x1 + 10, y1 + 8))
+    res = []
+    for t in (None, 150):
+        im = c if t is None else c.point(lambda v: 255 if v > t else 0)
+        im = ImageOps.expand(im, 20, fill=255)
+        with tempfile.NamedTemporaryFile(suffix=".png") as f:
+            im.save(f.name)
+            res.append(subprocess.run(["tesseract", f.name, "-", "--psm", "7", "-c", "tessedit_char_whitelist=" + wl],
+                                      capture_output=True, text=True).stdout.strip())
+    return res
+
+
+CODE_TOKEN = re.compile(r"^(?:R[AQ][0-9SOIBZ]{4,6}[A-Z]{0,2}(?:/[A-Z])*|MM-?[A-Z0-9]{3,9}(?:/[A-Z])*)$")
+
+
+def ocr_page(args):
+    pi, path = args
+    img = Image.open(path).convert("RGB")
+    g = ImageOps.grayscale(img)
+    big = g.resize((g.width * S, g.height * S), Image.LANCZOS)
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        big.save(f.name)
+        ws = words(f.name)
+    # re-read every code-looking word from a crop (dark text) and keep the readings
+    rereads = {}
+    for i, w in enumerate(ws):
+        if CODE_TOKEN.match(w["t"].strip(" .,:;|")):
+            rereads[i] = ocr_crop(big, (w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"]),
+                                  "RAM-0123456789BCDEFLSTWKRNP/")
+    qr = []
+    gq = ImageOps.grayscale(img)
+    seen = set()
+    for sc in (1, 2):
+        for t in (None, 100, 150):
+            b = gq if t is None else gq.point(lambda v: 255 if v > t else 0)
+            if sc != 1: b = b.resize((b.width * sc, b.height * sc), Image.NEAREST)
+            for q in pyzbar.decode(b):
+                u = q.data.decode("utf-8", "replace").strip()
+                if u in seen: continue
+                seen.add(u)
+                qr.append({"u": u, "x": (q.rect.left + q.rect.width / 2) / sc * S, "y": (q.rect.top + q.rect.height / 2) / sc * S})
+    print(f"page {pi}: {len(ws)} words, {len(qr)} qr", flush=True)
+    return {"pi": pi, "W": big.width, "words": ws, "rereads": rereads, "qr": qr}
+
+
+# ------------------------------------------------------------------ parsing
+def parse_index(segs):
+    """Rows 'CODE NAME Pnnn' (three column groups per page)."""
+    rows = []
+    lines = []
+    for s in sorted(segs, key=lambda s: s["y"]):
+        if lines and abs(lines[-1][0] - s["y"]) < 0.6 * s["h"]: lines[-1][1].append(s)
+        else: lines.append([s["y"], [s]])
+    for _, ss in lines:
+        txt = " ".join(s["text"] for s in sorted(ss, key=lambda s: s["x"]))
+        for m in re.finditer(r"((?:R[AQ]|MM)[\w/-]*\d[\w/-]*)\s+(.+?)\s+P\s?(\d{3})\b", txt):
+            rows.append((fix_code(m.group(1)), m.group(2).strip(), int(m.group(3))))
+        for m in re.finditer(r"(?:^|\s)([A-Z0-9][^|]*?)\s+((?:R[AQ]|MM)[\w/-]*\d[\w/-]*)\s+P\s?(\d{3})\b", txt):
+            if not re.match(r"(?:R[AQ]|MM)", m.group(1)):
+                rows.append((fix_code(m.group(2)), m.group(1).strip(), int(m.group(3))))
+    return rows
+
+
+def side_tab(segs, W, side):
+    """Vertical category tab on the page edge."""
+    if side == "L": ss = [s for s in segs if s["x2"] < 170 and s["h"] > 40]
+    else: ss = [s for s in segs if s["x"] > W - 200 and s["h"] > 40]
+    if not ss: return ""
+    xs = sorted(ss, key=lambda s: s["x"])
+    col = [s for s in ss if abs(s["x"] - xs[0]["x"]) < 30]
+    words_ = [re.sub(r"[^A-Z0-9.&' -]", "", s["text"].upper()).strip() for s in sorted(col, key=lambda s: -s["y"])]
+    words_ = [w for w in words_ if len(w) >= 2]
+    seen, out = set(), []
+    for w in words_:
+        if w not in seen: out.append(w); seen.add(w)
+    return " ".join(out[:4])
+
+
+def parse_tables(segs, W):
+    """Pro line / 1.3G tables: header row with 'Item' and 'Name'."""
+    out = []
+    heads = [s for s in segs if re.search(r"(?i)\bItem\s*(#|No)", s["text"])]
+    for h in heads:
+        row = [s for s in segs if abs(s["y"] - h["y"]) < 40]
+        cols = {}
+        for s in row:
+            t = s["text"].lower()
+            for k, pat in (("item", r"item\s*(#|no)"), ("name", r"\bname"), ("shots", r"shots"), ("caliber", r"calib"),
+                           ("perf", r"perform|effect|descr"), ("duration", r"durat"), ("packing", r"pack"),
+                           ("usize", r"unit\s*size.*inch|inch")):
+                if re.search(pat, t) and k not in cols:
+                    cols[k] = (s["x"] + s["x2"]) / 2
+        if "item" not in cols or "name" not in cols: continue
+        xs = sorted(cols.items(), key=lambda kv: kv[1])
+        def col_of(x):
+            return min(xs, key=lambda kv: abs(kv[1] - x))[0]
+        # page half this table lives in
+        lo, hi = (0, W / 2) if h["x"] < W / 2 else (W / 2, W)
+        codes = [s for s in segs if s["y"] > h["y"] + 20 and lo <= s["x"] < hi and col_of((s["x"] + s["x2"]) / 2) == "item"
+                 and re.match(r"^(?:R[AQ]|MM)[\w/-]*\d", s["text"].split()[0] if s["text"].split() else "")]
+        codes.sort(key=lambda s: s["y"])
+        # title: biggest text above the header in this half
+        tit = [s for s in segs if s["y2"] < h["y"] and lo <= s["x"] < hi and s["h"] > 45]
+        title = " ".join(s["text"] for s in sorted(tit, key=lambda s: (round(s["y"] / 40), s["x"]))[:6]) if tit else ""
+        for k, c in enumerate(codes):
+            cy = (c["y"] + c["y2"]) / 2
+            top = (cy + (codes[k - 1]["y"] + codes[k - 1]["y2"]) / 2) / 2 if k else h["y2"] + 5
+            bot = (cy + (codes[k + 1]["y"] + codes[k + 1]["y2"]) / 2) / 2 if k + 1 < len(codes) else cy + (cy - top)
+            cells = {}
+            for s in segs:
+                if s is c or not (lo <= s["x"] < hi) or not (top <= (s["y"] + s["y2"]) / 2 < bot): continue
+                cells.setdefault(col_of((s["x"] + s["x2"]) / 2), []).append(s)
+            get = lambda k_: " ".join(s["text"] for s in sorted(cells.get(k_, []), key=lambda s: (s["y"], s["x"])))
+            out.append({"code": fix_code(c["text"].split()[0]), "name": get("name"), "shots": get("shots"),
+                        "desc": get("perf"), "duration": get("duration"), "pack": get("packing"),
+                        "caliber": get("caliber"), "usize": get("usize"), "title": title,
+                        "box": (c["x"], c["y"], c["x2"], c["y2"])})
+    return out
+
+
+def parse_cards(page, segs, W):
+    ws = page["words"]
+    rr = page["rereads"]
+    widx = {(w["x"], w["y"]): i for i, w in enumerate(ws)}
+    cards = []
+    for s in segs:
+        toks = s["text"].split()
+        if not toks or not CODE_TOKEN.match(toks[0].strip(" .,:;|")): continue
+        if len(toks) > 3: continue
+        w0 = s["words"][0]
+        votes = [fix_code(toks[0])] + [fix_code(v) for v in rr.get(str(widx.get((w0["x"], w0["y"]))), rr.get(widx.get((w0["x"], w0["y"])), []))]
+        # name: large segment just below, left-aligned with the code
+        below = [n for n in segs if 0 <= n["y"] - s["y2"] < 2.2 * s["h"] + 20 and abs(n["x"] - s["x"]) < 60
+                 and n["h"] > 1.4 * s["h"] and n is not s]
+        name = min(below, key=lambda n: n["y"]) if below else None
+        shots = [n for n in segs if abs(n["y"] - s["y"]) < 1.2 * s["h"] and 0 < n["x"] - s["x2"] < 500 and re.search(r"(?i)shots?", n["text"])]
+        gram = [n for n in segs if 0 < s["y"] - n["y2"] < 90 and abs(n["x"] - s["x"]) < 80 and re.match(r"^\d{3}\s?G$", n["text"].replace("O", "0"))]
+        ytop = (name["y2"] if name else s["y2"])
+        specs = [n for n in segs if 0 <= n["y"] - ytop < 260 and -40 < n["x"] - s["x"] < 700 and SPEC.match(n["text"])]
+        # labels split from values: segment right after a label on the same line
+        vals = []
+        for sp in specs:
+            vals += [n for n in segs if n not in specs and abs(n["y"] - sp["y"]) < 0.5 * sp["h"] and 0 < n["x"] - sp["x2"] < 160]
+        spec_txt = " ".join(n["text"] for n in sorted(specs + vals, key=lambda n: (n["y"], n["x"])))
+        bottom = max([n["y2"] for n in specs + vals] + [ytop])
+        right = max([n["x2"] for n in [s] + specs + vals + ([name] if name else [])])
+        cards.append({"votes": votes, "seg": s, "name_seg": name, "name": name["text"] if name else "",
+                      "shots": (re.search(r"(\d+)", shots[0]["text"]).group(1) if shots and re.search(r"\d+", shots[0]["text"]) else ""),
+                      "gram": gram[0]["text"].replace(" ", "") if gram else "", "spec": spec_txt,
+                      "used": [s] + specs + vals + ([name] if name else []) + shots + gram,
+                      "box": (s["x"], (gram[0]["y"] if gram else s["y"]), right, bottom), "desc": []})
+    return cards
+
+
+def card_fields(c):
+    t = c["spec"]
+    g = lambda pat: (re.search(pat, t, re.I).group(1).strip() if re.search(pat, t, re.I) else "")
+    return {"unit_size": g(r"Unit\s*Size\s*:?\s*(.+?)(?=\s+(?:Duration|Packing|Case|C\w\we)\b|$)"),
+            "duration": g(r"Duration\s*\(?s\w*\)?\s*:?\s*(\d{1,4})"),
+            "pack": re.sub(r"\s", "", g(r"Packing\s*:?\s*(\d{1,3}\s*/\s*[\dlI]{1,3}(?:\s*/\s*\d{1,3})?)")).replace("l", "1").replace("I", "1"),
+            "case": g(r"C\w{2}e\s*Size\s*\(?c\w*\)?\s*:?\s*>?\s*([\d.]+)")}
+
+
+def assign_desc(cards, segs, W):
+    used = {id(u) for c in cards for u in c["used"]}
+    free = [s for s in segs if id(s) not in used and 12 <= s["h"] <= 34 and len(s["text"]) > 8
+            and re.search(r"[a-z]{3}", s["text"]) and not SPEC.match(s["text"])]
+    # paragraphs
+    paras = []
+    for s in sorted(free, key=lambda s: (s["y"], s["x"])):
+        for p in paras:
+            l = p[-1]
+            if abs(s["x"] - p[0]["x"]) < 40 and 0 <= s["y"] - l["y2"] < 1.6 * l["h"]:
+                p.append(s); break
+        else:
+            paras.append([s])
+    for p in paras:
+        x0, y0 = p[0]["x"], p[0]["y"]
+        x1, y1 = max(s["x2"] for s in p), max(s["y2"] for s in p)
+        best, bd = None, 1e9
+        for c in cards:
+            bx0, by0, bx1, by1 = c["box"]
+            if (bx0 < W / 2) != (x0 < W / 2): continue          # stay on the same page of the spread
+            dx = max(bx0 - x1, 0, x0 - bx1)
+            dy = max(by0 - y1, 0, y0 - by1)
+            dist = dx + 1.5 * dy + (300 if y1 < by0 else 0)        # text above the card is unlikely
+            if dist < bd: best, bd = c, dist
+        if best and bd < 700:
+            best["desc"].append((y0, x0, " ".join(s["text"] for s in p)))
+
+
+def best_code(votes, known, name):
+    cands = [v for v in votes if ok_code(v)]
+    inidx = [v for v in cands if v in known]
+    if not inidx:
+        # variant lists in the index ('RA2401C', 'MM-RM1807A/B/C/D'): a reading that starts one
+        for v in cands:
+            pre = [k for k in known if k.split("/")[0].startswith(v) or v.startswith(k.split("/")[0][:-1] or "~")]
+            if len(pre) == 1 and difflib.SequenceMatcher(None, name.upper(), known[pre[0]].upper()).ratio() > 0.6:
+                return pre[0]
+        return max(set(cands), key=cands.count) if cands else ""
+    if name:
+        return max(set(inidx), key=lambda v: difflib.SequenceMatcher(None, name.upper(), known[v].upper()).ratio() + 0.1 * inidx.count(v))
+    return max(set(inidx), key=inidx.count)
+
+
+def youtube(u):
+    return bool(re.match(r"https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", u))
+
+
+_robots = {}
+def allowed(u):
+    host = re.sub(r"^https?://([^/]+).*", r"\1", u)
+    if host not in _robots:
+        try: _robots[host] = d.FETCH.allowed(u)
+        except Exception: _robots[host] = False
+    return _robots[host]
+
+
+def tidy(s):
+    s = re.sub(r"\s+", " ", s or "").strip(" .,:;|_-—'\"")
+    return s
+
+
+def tab_cat(t):
+    t = re.sub(r"\s+", " ", t).strip()
+    return t.title() if re.search(r"[A-Z]{3}", t) else ""
+
+
+if __name__ == "__main__":
+    pdf = d.download(URL, "raccoon-2026-catalog.pdf")
+    if CACHE.exists():
+        pages = json.load(open(CACHE))
+    else:
+        tmp = tempfile.mkdtemp(prefix="raccoon-")
+        subprocess.run(["pdfimages", "-png", str(pdf), tmp + "/n"], check=True)
+        imgs = sorted(glob.glob(tmp + "/n-*.png"))
+        with Pool(3) as pool:
+            pages = sorted(pool.imap_unordered(ocr_page, list(enumerate(imgs, start=1))), key=lambda p: p["pi"])
+        json.dump(pages, open(CACHE, "w"))
+    index, tables, cards = {}, [], []
+    for p in pages:
+        segs = segments(p["words"])
+        W = p["W"]
+        if sum(1 for s in segs if re.search(r"ITEM\s*NO", s["text"].upper())) >= 2 and \
+                sum(1 for s in segs if re.search(r"\bPAGE\b", s["text"].upper())) >= 2:
+            for code, name, pg in parse_index(segs):
+                if ok_code(code):
+                    e = index.setdefault(code, {"names": [], "pages": []})
+                    e["names"].append(name); e["pages"].append(pg)
+            continue
+        for t in parse_tables(segs, W):
+            t["pdf_page"] = p["pi"]; tables.append(t)
+        cs = parse_cards(p, segs, W)
+        assign_desc(cs, segs, W)
+        tabs = {"L": side_tab(segs, W, "L"), "R": side_tab(segs, W, "R")}
+        # QR -> nearest card, greedy
+        pairs = []
+        for q in p["qr"]:
+            for k, c in enumerate(cs):
+                x0, y0, x1, y1 = c["box"]
+                if (x0 < W / 2) != (q["x"] < W / 2): continue
+                pairs.append((max(x0 - q["x"], 0, q["x"] - x1) + 1.3 * max(y0 - q["y"], 0, q["y"] - y1), q["u"], k))
+        uu, kk = set(), set()
+        for dist, u, k in sorted(pairs):
+            if u in uu or k in kk or dist > 700: continue
+            cs[k]["qr"] = u; uu.add(u); kk.add(k)
+        for c in cs:
+            c["pdf_page"] = p["pi"]
+            c["tab"] = tabs["L" if c["box"][0] < W / 2 else "R"]
+            # printed page number: spread = two printed pages
+            cards.append(c)
+    known = {k: max(set(v["names"]), key=v["names"].count) for k, v in index.items()}
+    kpage = {k: max(set(v["pages"]), key=v["pages"].count) for k, v in index.items()}
+    rows, seen = [], {}
+    for c in cards:
+        code = best_code(c["votes"], known, c["name"])
+        name = tidy(c["name"])
+        if not code and not name: continue
+        if not code:
+            continue                                        # card without a readable item number: not kept
+        f = card_fields(c)
+        desc = " ".join(t for _, _, t in sorted(c["desc"]))
+        qr = c.get("qr", "")
+        video = qr if qr and youtube(qr) and allowed(qr) else ""
+        r = d.row(STORE, URL, name=known.get(code) or name, name_ocr=name,
+                  brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
+                  sku=code if ok_code(code) else "", category=tab_cat(c["tab"]), shots=c["shots"],
+                  duration=(f["duration"] + " s") if f["duration"] else "", description=tidy(desc), video=video,
+                  pack=f["pack"], unit_size=f["unit_size"], case_size_cbm=f["case"], weight_class=c["gram"],
+                  catalog_page=kpage.get(code), pdf_page=c["pdf_page"],
+                  case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
+        if qr and not video: r["video_qr"] = qr
+        if code not in known: r["detail"] = "card only (item number not in the index)"
+        if code in seen:                                     # same item on two pages: fill gaps only
+            prev = seen[code]
+            for k, v in r.items():
+                if v and not prev.get(k): prev[k] = v
+            continue
+        seen[code] = r; rows.append(r)
+    for t in tables:
+        code = t["code"]
+        if not ok_code(code) or code in seen: continue
+        title = re.sub(r"\s+", " ", t["title"]).strip()
+        dur = re.search(r"(\d+)", t["duration"])
+        r = d.row(STORE, URL, name=tidy(t["name"]), brand="Raccoon Fireworks", sku=code,
+                  category=title.title(), shots=re.sub(r"\D", "", t["shots"])[:4], duration=(dur.group(1) + " s") if dur else "",
+                  description=tidy(t["desc"]), video="", pack=re.sub(r"\s", "", t["pack"]), caliber=t["caliber"],
+                  unit_size=t["usize"], pdf_page=t["pdf_page"], catalog_section="Pro Line / professional table",
+                  case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
+        seen[code] = r; rows.append(r)
+    for code, name in known.items():
+        if code in seen: continue
+        r = d.row(STORE, URL, name=tidy(name), brand="Monkey Mania Fireworks" if code.startswith("MM") else "Raccoon Fireworks",
+                  sku=code, catalog_page=kpage.get(code), detail="index entry only (no card read)",
+                  case_price="", unit_price="", price="", price_note="no price in the Raccoon 2026 catalogue")
+        seen[code] = r; rows.append(r)
+    d.write("raccoon-2026", rows)
