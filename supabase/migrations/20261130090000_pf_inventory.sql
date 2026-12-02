@@ -264,24 +264,33 @@ grant execute on function public.pf_inventory_import(jsonb, text) to service_rol
 grant execute on function public.pf_inventory_prune(text) to service_role;
 
 -- The cleanup must finish inside the API's 8 s statement limit, even right after a large import leaves the table full
--- of dead row versions: it removes at most 1,000 stale rows a call (the import tooling repeats it until a call removes
--- nothing), finds them through the import_batch index, and compares the batch with the planner's row estimate of the
--- table instead of a full count (applied as migrations pf_inventory_prune_in_batches and pf_inventory_prune_by_index).
+-- of dead row versions, so it removes at most 1,000 stale rows a call (the import tooling repeats it until a call
+-- removes nothing) and finds them through an index. Several build pipelines import here, each stamping its batches
+-- with its own prefix ("m20261130-...", "claude-20261201-...", "master-20261201-..."): the cleanup removes stale rows
+-- of the importing pipeline only, so one pipeline never deletes another's rows, and checks completeness against that
+-- pipeline's own rows (applied as migrations pf_inventory_prune_in_batches, pf_inventory_prune_by_index,
+-- pf_inventory_prune_own_namespace and pf_inventory_import_pipeline).
 create index if not exists pf_inventory_by_batch on public.pf_inventory (import_batch);
+alter table public.pf_inventory
+  add column if not exists import_pipeline text generated always as (substring(import_batch from '^[^0-9]*')) stored;
+create index if not exists pf_inventory_by_pipeline on public.pf_inventory (import_pipeline, import_batch);
 
 create or replace function public.pf_inventory_prune(p_batch text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare fresh int; total real; n int;
+declare prefix text; fresh int; own int; n int;
 begin
   if coalesce(p_batch, '') = '' then raise exception 'batch required'; end if;
+  prefix := substring(p_batch from '^[^0-9]*');
+  if coalesce(prefix, '') = '' then raise exception 'batch % has no pipeline prefix; not pruning', p_batch; end if;
   select count(*) into fresh from public.pf_inventory where import_batch = p_batch;
-  select reltuples into total from pg_class where oid = 'public.pf_inventory'::regclass;
-  if fresh < 1000 or (total > 0 and fresh < 0.6 * total) then
-    raise exception 'batch % brought % of about % rows; not pruning', p_batch, fresh, total::int;
+  select count(*) into own from public.pf_inventory
+    where import_pipeline = prefix and origin = 'master' and edited_at is null and deleted_at is null;
+  if fresh < 1000 or fresh < 0.6 * own then
+    raise exception 'batch % brought % of % rows of its pipeline; not pruning', p_batch, fresh, own;
   end if;
   delete from public.pf_inventory where id in (
     select id from public.pf_inventory
-    where (import_batch is null or import_batch < p_batch or import_batch > p_batch)
+    where import_pipeline = prefix and (import_batch < p_batch or import_batch > p_batch)
       and origin = 'master' and edited_at is null and deleted_at is null
     limit 1000);
   get diagnostics n = row_count;

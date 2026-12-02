@@ -2,8 +2,9 @@
 
 The master file carries prices and supplier costs, so it never enters the repository; this script only moves it
 from $PF_CRAWL_DIR to the private table. Nothing is sent without --send, and rows are never removed unless
---prune is also given (prune deletes every untouched master row this batch didn't bring, so only use it with a
-complete master that includes the supplier price lists).
+--prune is also given (prune deletes the untouched rows of this pipeline, batches named "master-...", that this batch
+didn't bring, 1,000 a call; other pipelines' rows are never touched. Only use it with a complete master that includes
+the supplier price lists).
 
   PF_INVENTORY_URL=https://<project>.supabase.co/functions/v1/pf-inventory-import
   PF_INVENTORY_TOKEN=<import token>          # its sha256 is stored in pf_secrets 'inventory_import'
@@ -76,8 +77,11 @@ def main():
     batch = time.strftime("master-%Y%m%d-%H%M%S")
     for i in range(0, len(data), 1000):
         print(i, post(url, token, {"rows": data[i:i + 1000], "batch": batch}), flush=True)
-    if "--prune" in sys.argv:
-        print("prune:", post(url, token, {"prune": batch}))
+    if "--prune" in sys.argv:  # the server removes at most 1,000 stale rows a call: repeat until none are left
+        while True:
+            res = post(url, token, {"prune": batch})
+            print("prune:", res)
+            if not res.get("pruned"): break
 
 if __name__ == "__main__":
     main()
