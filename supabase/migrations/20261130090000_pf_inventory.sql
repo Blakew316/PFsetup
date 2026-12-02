@@ -299,3 +299,54 @@ end $$;
 
 revoke all on function public.pf_inventory_prune(text) from public, anon, authenticated;
 grant execute on function public.pf_inventory_prune(text) to service_role;
+
+-- Several build pipelines import with their own row keys: a row whose key is new is skipped when another pipeline (or
+-- an admin) already holds the same product, by barcode or by market, brand and name; rows whose key exists are
+-- refreshed as before (applied as migration pf_inventory_import_skip_other_pipelines_duplicates).
+create or replace function public.pf_inventory_import(p_rows jsonb, p_batch text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare n int; mine text := coalesce(substring(p_batch from '^[^0-9]*'), '');
+begin
+  insert into public.pf_inventory as t (key, brand, name, market, type, category, item_number, barcode, more_barcodes,
+    store_skus, shots, duration, effects, case_pack, units_per_case, your_cost_case, terms, price_list, all_quotes,
+    wholesale_case, wholesale_seller, shelf_low, shelf_median, shelf_high, demo_video, more_videos, possible_video,
+    product_page, image, stores_selling, prices_by_store, sources, description, origin, import_batch)
+  select r.key, coalesce(r.brand, ''), left(r.name, 300), coalesce(r.market, 'US consumer (1.4G)'), coalesce(r.type, ''),
+    coalesce(r.category, ''), coalesce(r.item_number, ''), coalesce(r.barcode, ''), coalesce(r.more_barcodes, ''),
+    coalesce(r.store_skus, ''), r.shots, coalesce(r.duration, ''), coalesce(r.effects, ''), coalesce(r.case_pack, ''),
+    r.units_per_case, r.your_cost_case, coalesce(r.terms, ''), coalesce(r.price_list, ''), coalesce(r.all_quotes, ''),
+    r.wholesale_case, coalesce(r.wholesale_seller, ''), r.shelf_low, r.shelf_median, r.shelf_high,
+    coalesce(r.demo_video, ''), coalesce(r.more_videos, ''), coalesce(r.possible_video, ''), coalesce(r.product_page, ''),
+    coalesce(r.image, ''), r.stores_selling, coalesce(r.prices_by_store, ''), coalesce(r.sources, ''),
+    coalesce(r.description, ''), 'master', p_batch
+  from jsonb_to_recordset(p_rows) as r(key text, brand text, name text, market text, type text, category text,
+    item_number text, barcode text, more_barcodes text, store_skus text, shots int, duration text, effects text,
+    case_pack text, units_per_case int, your_cost_case numeric, terms text, price_list text, all_quotes text,
+    wholesale_case numeric, wholesale_seller text, shelf_low numeric, shelf_median numeric, shelf_high numeric,
+    demo_video text, more_videos text, possible_video text, product_page text, image text, stores_selling int,
+    prices_by_store text, sources text, description text)
+  where r.key is not null and coalesce(r.name, '') <> ''
+    and (exists (select 1 from public.pf_inventory k where k.key = r.key)
+         or not exists (select 1 from public.pf_inventory o
+                        where o.deleted_at is null and coalesce(o.import_pipeline, '') <> mine
+                          and ((coalesce(r.barcode, '') <> '' and o.barcode = r.barcode)
+                               or (o.market = coalesce(r.market, 'US consumer (1.4G)') and o.brand = coalesce(r.brand, '')
+                                   and o.name = left(r.name, 300)))))
+  on conflict (key) do update set brand = excluded.brand, name = excluded.name, market = excluded.market,
+    type = excluded.type, category = excluded.category, item_number = excluded.item_number, barcode = excluded.barcode,
+    more_barcodes = excluded.more_barcodes, store_skus = excluded.store_skus, shots = excluded.shots,
+    duration = excluded.duration, effects = excluded.effects, case_pack = excluded.case_pack,
+    units_per_case = excluded.units_per_case, your_cost_case = excluded.your_cost_case, terms = excluded.terms,
+    price_list = excluded.price_list, all_quotes = excluded.all_quotes, wholesale_case = excluded.wholesale_case,
+    wholesale_seller = excluded.wholesale_seller, shelf_low = excluded.shelf_low, shelf_median = excluded.shelf_median,
+    shelf_high = excluded.shelf_high, demo_video = excluded.demo_video, more_videos = excluded.more_videos,
+    possible_video = excluded.possible_video, product_page = excluded.product_page, image = excluded.image,
+    stores_selling = excluded.stores_selling, prices_by_store = excluded.prices_by_store, sources = excluded.sources,
+    description = excluded.description, import_batch = excluded.import_batch, updated_at = now()
+    where t.edited_at is null and t.deleted_at is null;
+  get diagnostics n = row_count;
+  return jsonb_build_object('upserted', n, 'sent', jsonb_array_length(p_rows));
+end $$;
+
+revoke all on function public.pf_inventory_import(jsonb, text) from public, anon, authenticated;
+grant execute on function public.pf_inventory_import(jsonb, text) to service_role;
