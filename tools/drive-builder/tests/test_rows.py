@@ -71,3 +71,12 @@ def test_a_shops_wholesale_prefix_and_case_text_go_from_product_names():
         "Whistling Moon Travelers With Report"
     assert product_name("Wholesale Fireworks - Mardi Gras") == "Mardi Gras"
     assert product_name("Wholesale Fireworks") == "Wholesale Fireworks"   # nothing after it: left alone
+
+
+def test_a_shops_promotion_goes_from_the_name_but_names_that_only_sound_like_one_stay():
+    for raw, want in (("Thug Life BUY 1 GET 1 FREE", "Thug Life"), ("Assorted Color Snakes - BUY 1 GET 3 FREE", "Assorted Color Snakes"),
+                      ("Neon Stars Special Over 50% Off", "Neon Stars"), ("WILLOW AMONG PALMS (Closeout)", "WILLOW AMONG PALMS"),
+                      ("Sky Team - Buy 1 Get 1 FREE", "Sky Team")):
+        assert product_name(raw) == want, raw
+    for name in ("Knock Your Socks Off", "Yard Sale", "Buy 2Get 1 Free", "Big Deal", "Special Offer"):
+        assert product_name(name) == name, name

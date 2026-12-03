@@ -1,4 +1,4 @@
-"""Pack and case text out of the product names already in the database.
+"""Pack and case text, and shop promotions, out of the product names already in the database.
 
 Price lists and wholesale shops put the case pack after a name ("Hot Dog 16/1", "10 Ball Blue Candle(Case Pack:24/6)",
 "Earth Shaker By SC (Case - 2 Units)") and one shop starts every name with "Wholesale Fireworks". New rows lose that
@@ -37,6 +37,6 @@ def tidy(db: ProductDB) -> int:
 if __name__ == "__main__":
     db = ProductDB.load()
     n = tidy(db)
-    print(f"{n} product names or aliases lost pack text or a shop's prefix")
+    print(f"{n} product names or aliases lost pack text, a promotion or a shop's prefix")
     if "--dry" not in sys.argv:
         db.save()

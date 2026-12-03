@@ -126,10 +126,17 @@ def strip_pack_text(name: str) -> str:
     return n if len(n) >= 2 else (name or "")
 
 
+# A shop's promotion written into the name: "Thug Life BUY 1 GET 1 FREE", "Neon Stars Special Over 50% Off",
+# "Willow Among Palms (Closeout)". Only these exact phrases at the end go: "Knock Your Socks Off" and "Yard Sale" stay.
+_PROMO = re.compile(r"(?i)\s*[-–|:]?\s*\(?\b(buy\s*\d+\s*get\s*\d+(\s*free)?|(special\s+)?(over\s+)?\d{1,2}\s*%\s*off"
+                    r"|on\s+sale|clearance(\s+sale)?|close-?out)\b\)?!*\s*$")
+
+
 def tidy_name(raw: str) -> str:
-    """A name without a shop's "Wholesale Fireworks" prefix or the pack text after it."""
+    """A name without a shop's "Wholesale Fireworks" prefix, a promotion, or the pack text after it."""
     n = re.sub(r"(?i)^wholesale\s+firework(s)?(\s+cases?)?\s*[-–:]?\s+(?=\S\S)", "", raw or "")
-    return strip_pack_text(n)
+    p = _PROMO.sub("", n)
+    return strip_pack_text(p if len(p.strip()) >= 2 else n)
 
 
 def product_name(raw: str) -> str:
