@@ -24,6 +24,7 @@ python3 unify_brands.py                   # one spelling per brand
 python3 join_copies.py                    # a product listed twice under one maker and item number becomes one; so do a
                                           # maker's item-number-only and barcode-only listings of one name
 python3 derive_upcs.py                    # barcodes from item numbers (Winda, Bright Star, T-Sky, Brothers, Black Cat, Miracle) where known barcodes follow the rule
+python3 video_check.py                    # demo videos that show another maker's product come off
 PF_PRICELISTS=~/pricelists python3 supplier_prices.py
 PF_PRICELISTS=~/pricelists python3 build_master.py   # -> $PF_CRAWL_DIR/PF-Fireworks-Master.xlsx
 ```
