@@ -21,7 +21,8 @@ python3 to_db.py                          # barcodes, maker item numbers, videos
 python3 youtube_match.py --apply          # demo videos from the brands' channels (see youtube_channels.txt)
 python3 tidy_names.py                     # case packs ("Hot Dog 16/1") and a shop's prefix out of product names
 python3 unify_brands.py                   # one spelling per brand
-python3 join_copies.py                    # a product listed twice under one maker and item number becomes one
+python3 join_copies.py                    # a product listed twice under one maker and item number becomes one; so do a
+                                          # maker's item-number-only and barcode-only listings of one name
 python3 derive_upcs.py                    # barcodes from item numbers (Winda, Bright Star, T-Sky, Brothers, Black Cat, Miracle) where known barcodes follow the rule
 PF_PRICELISTS=~/pricelists python3 supplier_prices.py
 PF_PRICELISTS=~/pricelists python3 build_master.py   # -> $PF_CRAWL_DIR/PF-Fireworks-Master.xlsx
