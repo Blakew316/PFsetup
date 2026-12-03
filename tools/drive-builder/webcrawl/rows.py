@@ -90,10 +90,52 @@ def brand(raw: str) -> str:
     c = _canon(b)
     return c.title() if c.isupper() or c.islower() else c
 
+# Pack and case text that shops and price lists put after a name. A fraction after a whole number is a size
+# ("Artillery Shells 1 3/4") and a few ratios are names ("Never Forget 9/11"), so those stay.
+_RATIO = r"\d{1,3}(?:\s*/\s*\d{1,3}){1,2}"
+_NAMED_RATIOS = {"9/11", "24/7", "4/20", "7/4", "4/7"}
+_UNITS = r"\(\s*case\s*-\s*\d+\s*units?(\s+mixed)?\s*\)"
+_CODE = r"\bby\s+[a-z0-9][a-z0-9-]{0,5}\s*"   # a shop's code for the maker: "By SC", "By 76P", "By 866-AM"
+_PACK_SUFFIXES = [
+    re.compile(rf"(?i)\s*{_CODE}(\(\s*{_RATIO}\s*\)\s*)?{_UNITS}\s*$"),            # "By SC (Case - 2 Units)"
+    re.compile(rf"(?i)\s*{_CODE}\(\s*{_RATIO}\s*\)\s*$"),                            # "By Rl (2/1)"
+    re.compile(rf"(?i)\s+{_CODE}\(\s*$"),                                              # cut off: "By W("
+    re.compile(rf"(?i)\s*(\(\s*{_RATIO}\s*\)\s*)?{_UNITS}\s*$"),
+    re.compile(rf"(?i)\s*\(\s*case\s*pack\s*:?\s*{_RATIO}\s*\)\s*$"),                        # "(Case Pack:24/6)"
+    re.compile(r"(?i)\s*\(\s*case\s*\)\s*$"),                                                 # "(Case)"
+    re.compile(rf"\s*\(\s*{_RATIO}\s*\)\s*$"),                                                # "(8/12/8)"
+    re.compile(rf"(?i)\s+case\s+{_RATIO}\s*$"),                                               # "Case 320/10/30"
+]
+_TRAILING_RATIO = re.compile(rf"(?i)\s+(?:(?:single\s+)?(?:box|pkg|pack|package|bag)\s+of\s+)?({_RATIO})\s*$")
+
+
+def strip_pack_text(name: str) -> str:
+    """"Hot Dog 16/1", "10 Ball Blue Candle(Case Pack:24/6)", "Earth Shaker By SC (Case - 2 Units)": the name alone."""
+    n = name or ""
+    for _ in range(3):
+        before = n
+        for p in _PACK_SUFFIXES:
+            n = p.sub("", n)
+        m = _TRAILING_RATIO.search(n)
+        if (m and len(n[:m.start()].strip()) >= 2 and re.sub(r"\s", "", m.group(1)) not in _NAMED_RATIOS
+                and not re.search(r"\d\s+\d{1,2}\s*/\s*\d{1,2}\s*$", n)):
+            n = n[:m.start()]
+        if n == before:
+            break
+    n = n.strip()
+    return n if len(n) >= 2 else (name or "")
+
+
+def tidy_name(raw: str) -> str:
+    """A name without a shop's "Wholesale Fireworks" prefix or the pack text after it."""
+    n = re.sub(r"(?i)^wholesale\s+firework(s)?(\s+cases?)?\s*[-–:]?\s+(?=\S\S)", "", raw or "")
+    return strip_pack_text(n)
+
+
 def product_name(raw: str) -> str:
-    """Drop what stores tack on: "Pyro Tsunami | 25 Shot Aerial Repeater", "Kapow by Brothers"."""
+    """Drop what stores tack on: "Pyro Tsunami | 25 Shot Aerial Repeater", "Kapow by Brothers", "Hot Dog 16/1"."""
     n = re.split(r"\s+\|\s+", raw or "")[0]
-    n = re.sub(r"(?i)^wholesale firework(s)?( cases?)?\s*[-–:]\s*", "", n)
+    n = tidy_name(n)
     n = re.sub(r"^\(\s*[A-Z]{1,4}-?\d{2,6}[A-Z]?\s*\)\s*", "", n)  # "(G-181) Aerial Arsenal"
     n = re.sub(r"(?i)\s+(case|cs)(\s+\d+\s*/\s*\d+)?\s*$", "", n)
     n = re.sub(r"(?i)\s+by\s+(brothers|black cat|winda|raccoon|heavyweight|dominator|world class|legend|fox|cutting edge|[a-z]+ fireworks?)\b.*$", "", n)

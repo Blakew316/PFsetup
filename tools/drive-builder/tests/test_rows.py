@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "webcrawl"))
 
-from rows import clean  # noqa: E402
+from rows import clean, product_name, strip_pack_text  # noqa: E402
 
 
 def row(store, url, name):
@@ -36,3 +36,38 @@ def test_the_lines_of_one_document_are_kept():
 def test_demo_video_rows_are_still_left_to_the_video_matcher():
     url = "https://www.youtube.com/watch?v=jMHkvDyMl5g"
     assert clean([row("youtube-demos", url, n) for n in ["A1", "B2", "C3", "D4", "E5"]]) == []
+
+
+def test_pack_and_case_text_after_a_name_goes():
+    cases = {
+        "10 Ball Blue Candle(Case Pack:24/6)": "10 Ball Blue Candle",
+        "100 Dollar Special (Case Pack: 1/1)": "100 Dollar Special",
+        "Hot Dog 16/1": "Hot Dog",
+        "Skull Strobe Rocket 2/10/1": "Skull Strobe Rocket",
+        "Pop Pop Snappers (6/50/32) (Case)": "Pop Pop Snappers",
+        "Big Tom Thumbs Firecrackers Case 320/10/30": "Big Tom Thumbs Firecrackers",
+        "#20 BC Sparkler Single box of 4/1": "#20 BC Sparkler",
+        "Smokeless Birthday Candle Box of 30/4": "Smokeless Birthday Candle",
+        "Earth Shaker By SC (Case - 2 Units)": "Earth Shaker",
+        "KAREN KILLER BY 866(1/2)(Case - 1 Unit)": "KAREN KILLER",
+        "FOUR ELEMENTS ASSORTED CASE BY BW(1/4) (Case - 4 Units Mixed)": "FOUR ELEMENTS ASSORTED CASE",
+        "Bullet Justice By Rl (2/1)": "Bullet Justice",
+        "3 PACK PYRO SHELLS BY 866-AM(3/24) (Case - 3 Units)": "3 PACK PYRO SHELLS",
+        "Cant Touch This By W(": "Cant Touch This",
+    }
+    for raw, want in cases.items():
+        assert strip_pack_text(raw) == want, raw
+
+
+def test_sizes_and_ratios_that_belong_to_the_name_stay():
+    for name in ("Artillery Shells 1 3/4", "1 3/4 Artillery Blue Box", "Never Forget 9/11", "Open 24/7",
+                 'Little Dynamite 1-1/2"', "4/1", "Stand By Me", "Death By Stereo", "One if by Land"):
+        assert strip_pack_text(name) == name, name
+
+
+def test_a_shops_wholesale_prefix_and_case_text_go_from_product_names():
+    assert product_name("Wholesale Fireworks Caught Ya Looking") == "Caught Ya Looking"
+    assert product_name("Wholesale Fireworks Whistling Moon Travelers With Report Case 20/12/12") == \
+        "Whistling Moon Travelers With Report"
+    assert product_name("Wholesale Fireworks - Mardi Gras") == "Mardi Gras"
+    assert product_name("Wholesale Fireworks") == "Wholesale Fireworks"   # nothing after it: left alone

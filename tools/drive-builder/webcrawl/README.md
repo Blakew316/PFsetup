@@ -19,6 +19,7 @@ python3 probe.py domains.txt probe.jsonl  # which sites have Shopify / WooCommer
 xargs -P 12 -L 1 sh -c 'python3 crawl.py "$0" "$1" "$PF_CRAWL_DIR/out/$1.jsonl"' < sites.txt
 python3 to_db.py                          # barcodes, maker item numbers, videos -> products.csv
 python3 youtube_match.py --apply          # demo videos from the brands' channels (see youtube_channels.txt)
+python3 tidy_names.py                     # case packs ("Hot Dog 16/1") and a shop's prefix out of product names
 python3 unify_brands.py                   # one spelling per brand
 python3 join_copies.py                    # a product listed twice under one maker and item number becomes one
 python3 derive_upcs.py                    # barcodes from item numbers (Winda, Bright Star, T-Sky, Brothers, Black Cat, Miracle) where known barcodes follow the rule
