@@ -372,16 +372,11 @@ def cmd_import_list(args) -> int:
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
     db = ProductDB.load(args.db)
-    before = len(db.records)
-    if args.format == "dc":
-        # Wholesaler / name / product no. lists: merged with the item-number and name guards.
-        return _merge_web_records(db, parse_approved_list(text, args.source), args.source)
-    records = parse_permissible_list(text, args.source)
-    for record in records:
-        db.merge_strict(record)
-    db.save()
-    print(f"{len(records)} products read; {len(db.records) - before} new, the rest merged into existing entries.")
-    return 0
+    # Both layouts are merged with the item-number and name guards: distributors reuse item numbers ("P3601" is a
+    # different product at two of them), so a number alone does not join two products, and a list imported again
+    # joins what it added before instead of adding it twice.
+    parse = parse_approved_list if args.format == "dc" else parse_permissible_list
+    return _merge_web_records(db, parse(text, args.source), args.source)
 
 
 def cmd_import_tnt(args) -> int:

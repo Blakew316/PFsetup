@@ -1,3 +1,4 @@
+from pf_builder.cli import main
 from pf_builder.productdb import ProductDB, Record
 from pf_builder.sources import clean_sku, parse_permissible_list, parse_tnt_page, tnt_product_urls
 
@@ -31,6 +32,18 @@ def test_state_list_rows_become_records():
     assert recs["P3601"].brand == ""                         # P#### alone is not proof of Winda
     assert recs["P0830"].name == "Friendship Fountain ( Small)"
     assert recs["BP4354"].sources == ["va-2026"]
+
+
+def test_a_state_list_import_keeps_a_shared_item_number_apart_and_can_be_run_again(tmp_path):
+    db_path = tmp_path / "db.csv"
+    ProductDB([Record(name="Tank Battle", brand="Winda Fireworks", sku="P3601", sources=["winda"])], db_path).save()
+    listing = tmp_path / "va.txt"
+    listing.write_text(VA, encoding="utf-8")
+    for _ in range(2):
+        assert main(["import-list", str(listing), "--source", "va-2025", "--db", str(db_path)]) == 0
+    db = ProductDB.load(db_path)
+    assert sorted(r.name for r in db.all_by_code("P3601")) == ["Fancy Town", "Tank Battle"]  # one number, two products
+    assert len(db.records) == 7 and db.by_code("BP4354").sources == ["va-2025"]       # each list row once
 
 
 def test_strict_merge_joins_on_codes_and_exact_names_only(tmp_path):
