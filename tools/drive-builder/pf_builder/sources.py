@@ -338,13 +338,23 @@ class PoliteFetcher:
         except urllib.error.HTTPError as error:
             return error.code, error.read() or b""
 
-    def _wait(self, host: str) -> None:
+    def _wait(self, host: str, at_least: float = 0.0) -> None:
         last = self._last.get(host)
         if last is not None:
-            gap = self.delay - (self.clock() - last)
+            gap = max(self.delay, at_least) - (self.clock() - last)
             if gap > 0:
                 self.sleep(gap)
         self._last[host] = self.clock()
+
+    def _crawl_delay(self, base: str) -> float:
+        """The Crawl-delay a site's robots.txt asks of us (or of every robot); 0 until robots.txt has been read."""
+        parser = self._robots.get(base)
+        if parser is None:
+            return 0.0
+        try:
+            return float(parser.crawl_delay(USER_AGENT) or 0)  # type: ignore[attr-defined]
+        except (TypeError, ValueError):
+            return 0.0
 
     def _cache_path(self, url: str):
         import hashlib
@@ -363,8 +373,9 @@ class PoliteFetcher:
         return text
 
     def _get(self, url: str) -> str:
-        host = urllib.parse.urlsplit(url).netloc
-        self._wait(host)
+        parts = urllib.parse.urlsplit(url)
+        host = parts.netloc
+        self._wait(host, self._crawl_delay(f"{parts.scheme}://{host}"))
         status, data = self.opener(url)
         if data[:2] == b"\x1f\x8b":
             import gzip

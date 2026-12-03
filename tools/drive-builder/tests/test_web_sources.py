@@ -69,6 +69,15 @@ def test_fetcher_waits_between_requests_to_the_same_host():
     assert site.slept == [1.5, 1.5]  # never two requests to a host less than the delay apart
 
 
+def test_fetcher_keeps_the_crawl_delay_robots_txt_asks_for():
+    site = FakeSite({"https://a.test/robots.txt": (200, "User-agent: *\nCrawl-delay: 10\n"),
+                     "https://a.test/x": (200, "x"), "https://a.test/y": (200, "y"),
+                     "https://b.test/robots.txt": (200, ""), "https://b.test/z": (200, "z")})
+    get = fetcher(site)
+    assert get("https://a.test/x") == "x" and get("https://a.test/y") == "y" and get("https://b.test/z") == "z"
+    assert site.slept == [10, 10, 1.5]  # a.test asked for 10 s between requests; b.test asked nothing, so 1.5 s
+
+
 def test_fetcher_never_goes_below_one_second():
     assert PoliteFetcher(delay=0.1).delay == 1.0
 
