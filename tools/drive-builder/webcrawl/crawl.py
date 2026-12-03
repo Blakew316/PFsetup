@@ -11,9 +11,39 @@ from pf_builder.sources import (PoliteFetcher, Blocked, normalize_gtin, youtube_
 import os
 WORK = os.environ.get("PF_CRAWL_DIR", os.path.expanduser("~/.cache/pf-crawl"))
 CACHE = os.path.join(WORK, "cache")
-SKIP_TITLE = re.compile(r"(?i)gift ?card|e-gift|\bt-?shirt|hoodie|\bhat\b|tumbler|koozie|lighter|punk|banner|\bsign\b|"
+SKIP_TITLE = re.compile(r"(?i)gift ?card|e-gift|\bt-?shirt|hoodie|\bhat\b|tumbler|koozie|\blighters?\b|\bpunks?\b|banner|\bsign\b|"
                         r"\bbundle\b| \+ |\bcombo\b|membership|donation|shipping|deposit|launch(ing)? (tube|rack)|"
-                        r"\bmortar rack|\brack\b|fuse|igniter|firing system|ticket")
+                        r"\bmortar rack|\brack\b|\bfuses?\b|igniter|firing system|ticket")
+# Never fireworks, whatever else the name says.
+MERCH = re.compile(r"(?i)gift ?card|e-gift|\bt-?shirt|hoodie|tumbler|koozie|membership|donation|shipping|deposit")
+STRONG_GEAR = re.compile(r"(?i)replacement tubes?|\b(shell|mortar|tube|launch(ing)?|shooter)s?\b.*\bracks?\b|"
+                         r"\b(fan|display)\s+racks?\b|\bracks?\b.*\b(shell|mortar|tube)s?\b|\bracks? \(single\)|"
+                         r"^\W*((black|yellow|red|blue|green|orange|white|silver|gold)\W*)?\d+\W*shots?\W*racks?\b|"
+                         r"\b(safety|visco|quick|slow|cannon|canon|time|artillery) ?fuses?\b|\bfuses?\s*(\(|$)|\bfusee|"
+                         r"\d+\s*(sec|second)s?\s*/\s*(ft|foot)|\b\d+\s*(hr|hour|min|minute)s?\.?\s*punks?\b|"
+                         r"^\W*(rocket\s+)?launch(ing)?\s+tubes?\W*$|firing system|igniter")
+GEAR_WORD = re.compile(r"(?i)\bfuses?\b|\bpunks?\b|\bracks?\b|\blighters?\b")
+# A name or a shop's product type that names a firework outranks the other words: "High Lighter 8-Shot Standard
+# Aerial Cake", "M-1000 Single Fuse Firecracker", "MAGA Hat Fountain"; "Ticket To Ride" filed under Cakes.
+FIREWORK_KIND = re.compile(r"(?i)\b(multi-?shots?|\d+\s*-?\s*shots?|cakes?|\d+\s*g(rams?)?|sparklers?|firecrackers?|fountains?|(roman )?candles?|"
+                           r"rockets?|artillery|shells?|repeaters?|novelt(y|ies)|smokes?|assortments?|aerials?|missiles?|"
+                           r"spinners?|parachutes?|snaps?|poppers?|snakes?|ground)\b")
+GEAR_KIND = re.compile(r"(?i)\bracks?\b|\bfuses?\b|suppl|equipment|merch|igniter|\bfiring\b|\btubes?\b|\bmortars?\b|\bpro\b|"
+                       r"apparel|banner|\bflags?\b|lighter|\bpunks?\b|\bgift|accessor")
+
+
+def skip_title(title, kind=""):
+    """Whether a listing is gear, merchandise or a fee rather than a firework, from its name and the shop's type for it.
+
+    Merchandise and unmistakable gear ("Safety Fuse (12 ft)", "2 Hour Punks", "Shot Rack Replacement Tubes") always
+    go; a name that says what firework it is stays; a lone gear word (fuse, punk, rack, lighter) goes; any other
+    word ("Ticket To Ride", "Pyro Bundle", "Combo Pack") goes unless the shop files the item under a firework type."""
+    t = title or ""
+    if MERCH.search(t) or STRONG_GEAR.search(t): return True
+    if not SKIP_TITLE.search(t): return False
+    if FIREWORK_KIND.search(t): return False
+    if GEAR_WORD.search(t): return True
+    return not (FIREWORK_KIND.search(kind or "") and not GEAR_KIND.search(kind or ""))
 
 def text(s):
     s = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", s or "")
@@ -92,7 +122,7 @@ def crawl_shopify(domain, out, fetch, log):
     log(f"{domain}: {len(products)} listed")
     for i, p in enumerate(products, 1):
         title = p.get("title") or ""
-        if SKIP_TITLE.search(title) or _NOT_FIREWORKS.search(p.get("product_type") or ""): continue
+        if skip_title(title, p.get("product_type") or "") or _NOT_FIREWORKS.search(p.get("product_type") or ""): continue
         try: p = {**p, **shopify_details(base, p["handle"], fetch)}
         except Blocked: raise
         except Exception as e: log(f"  detail {p.get('handle')}: {e}")
@@ -122,7 +152,7 @@ def crawl_woo(domain, out, fetch, log):
     for i, p in enumerate(products, 1):
         name = html.unescape(p.get("name") or "")
         cats = [html.unescape(c.get("name", "")) for c in p.get("categories") or []]
-        if SKIP_TITLE.search(name) or (cats and all(_NOT_FIREWORKS.search(c) for c in cats)): continue
+        if skip_title(name, ", ".join(cats)) or (cats and all(_NOT_FIREWORKS.search(c) for c in cats)): continue
         pr = p.get("prices") or {}
         minor = int(pr.get("currency_minor_unit") or 2)
         price = f"{int(pr['price']) / 10**minor:.2f}" if str(pr.get("price") or "").isdigit() and int(pr["price"]) > 0 else ""
