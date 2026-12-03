@@ -41,7 +41,9 @@ function resetInventory() {
 
 /** Puts the state into the toolbar controls (after a restore or a change made elsewhere). */
 function syncControls() {
-  $("iq").value = inv.q;
+  // Only rewrite the box when the search changed elsewhere (restore, Clear). Writing the trimmed query back
+  // while someone types deletes the space they just typed and moves the cursor.
+  if ($("iq").value.trim().slice(0, 80) !== inv.q) $("iq").value = inv.q;
   setSelect($("if-market"), inv.market);
   setSelect($("if-type"), inv.type);
   $("if-has").value = inv.has;
