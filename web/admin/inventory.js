@@ -44,6 +44,7 @@ function syncControls() {
   // Only rewrite the box when the search changed elsewhere (restore, Clear). Writing the trimmed query back
   // while someone types deletes the space they just typed and moves the cursor.
   if ($("iq").value.trim().slice(0, 80) !== inv.q) $("iq").value = inv.q;
+  $("iq-x").hidden = !$("iq").value;
   setSelect($("if-market"), inv.market);
   setSelect($("if-type"), inv.type);
   $("if-has").value = inv.has;
@@ -334,12 +335,21 @@ $("inv-next").addEventListener("click", () => goToPage(inv.page + 1));
 // ---------- inventory: search, filters, order ----------
 let searchTimer = 0;
 $("iq").addEventListener("input", () => {
+  $("iq-x").hidden = !$("iq").value;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => setList({ q: $("iq").value.trim().slice(0, 80) }), 280);
 });
 $("iq").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { clearTimeout(searchTimer); setList({ q: $("iq").value.trim().slice(0, 80) }); }
   if (e.key === "Escape" && $("iq").value) { e.preventDefault(); $("iq").value = ""; setList({ q: "" }); }
+});
+// The X in the box: empties it and shows every item again, whatever the browser does with its own clear button.
+$("iq-x").addEventListener("click", () => {
+  clearTimeout(searchTimer);
+  $("iq").value = "";
+  $("iq-x").hidden = true;
+  setList({ q: "" });
+  $("iq").focus();
 });
 $("if-market").addEventListener("change", () => setList({ market: $("if-market").value }));
 $("if-type").addEventListener("change", () => setList({ type: $("if-type").value }));

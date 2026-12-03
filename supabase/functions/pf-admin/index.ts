@@ -265,9 +265,11 @@ async function inventory(b: any): Promise<Response | null> {
     const page = Math.max(0, Math.min(exporting ? 19 : 5000, Math.floor(Number(b.page)) || 0));
     // "estimated": an exact count for short lists, the planner's estimate for long ones (a full count is slow here).
     let q = db.from("pf_inventory").select(exporting ? INV_EXPORT : INV_LIST, { count: "estimated" }).is("deleted_at", null);
-    const text = String(b.q ?? "").replace(/[,()*%\\"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
-    if (/^\d{8,14}$/.test(text)) q = q.or(`barcode.eq.${text},more_barcodes.ilike.%${text}%`);
-    else if (text) q = q.or(`name.ilike.%${text}%,brand.ilike.%${text}%,item_number.ilike.%${text}%,store_skus.ilike.%${text}%`);
+    // Every word typed must appear somewhere in the product: maker, name, type, item number, store SKUs or
+    // barcodes (search_text, see the pf_inventory_search_text migration). Words are cut to letters and digits,
+    // as search_text is, so "Space-Ranger", "space  ranger" and "SPACE RANGER" all search the same.
+    const words = [...new Set(String(b.q ?? "").slice(0, 80).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean))].slice(0, 8);
+    for (const w of words) q = q.like("search_text", `%${w}%`);
     if (b.market) q = q.eq("market", String(b.market));
     if (b.type) q = q.eq("type", String(b.type));
     const has = String(b.has ?? "");
