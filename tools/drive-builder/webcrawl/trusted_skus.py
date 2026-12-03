@@ -4,7 +4,9 @@ A retail shop's SKU is usually its own code, so to_db.py ignores it. Some shops 
 maker's item number as their SKU (DM226, TG0167, BP2652); this pass finds them by what they agree with and uses them.
 
 1. Trust. A crawled source is trusted when 30 or more of the maker numbers it lists are numbers the database already
-   holds for that maker, and 95% or more of those come with a name that shares a real word with the database's.
+   holds for that maker, and 95% or more of those come with a name that shares a real word with the database's, or
+   writes as one word what the other writes as two ("Nano Fury", "Nanofury"). Pro rows are not scored: they are
+   never used, and a pro line's shop names are its type alone ("25-Shot Pro-Line Cake").
    Maker sites and the lists to_db.py already trusts are left to to_db.py; pro show scripts are never trusted.
 2. Rows. A row counts with a known brand, a number in a shape the maker's own numbers often take (letters, then two or
    more digits; five or more such numbers in the database), and not a pro item: 1.3G, Finale's non-consumer sections,
@@ -14,7 +16,8 @@ maker's item number as their SKU (DM226, TG0167, BP2652); this pass finds them b
    A SKU holding two numbers ("DM931/932", a bundle) is no item number; US Wholesale's case packs ("DM739-C") are the
    item's own number.
 3. Gains. A barcode product without an item number takes the number a trusted source lists beside its barcode, when
-   the names agree, no other product holds the number and no source gives the product another number.
+   the names agree, the product has no maker or the same one, no other product holds the number and no source gives
+   the product another number.
 4. Joins. A shop listing a barcode product's barcode beside a number that a barcode-less listing of the same maker
    holds joins the two listings, when each has only that partner and their names are the same item.
 5. New products. A number the database lacks becomes a product when two sources give it under agreeing names, or one
@@ -100,6 +103,16 @@ def repaired(name: str) -> str:
     return re.sub(r"[\s,;:–-]+$", "", " ".join(kept)) or name
 
 
+def joined_agree(a: str, b: str) -> bool:
+    """One name writes as one word what the other writes as two: "Nano Fury" ~ "Nanofury", "Boom Box" ~ "Boombox"."""
+    wa, wb = re.findall(r"[a-z]+", a.lower()), re.findall(r"[a-z]+", b.lower())
+
+    def pairs(ws):
+        return {x + y for x, y in zip(ws, ws[1:]) if len(x + y) >= 6}
+
+    return bool(pairs(wa) & set(wb) or pairs(wb) & set(wa))
+
+
 def core(name: str) -> list[str]:
     return [w for w in re.findall(r"[a-z]+", staged.product_name(name).lower()) if w not in FILLER]
 
@@ -168,11 +181,15 @@ def score_sources(known: Known, out_dir: str) -> list[tuple[str, int, int, int, 
             if not b or len(k) < 4 or (b, k) in seen:
                 continue
             seen.add((b, k))
+            name = staged.product_name(r.get("name") or "")
+            if is_pro(r, name):
+                continue                  # never used, and named by type alone ("25-Shot Pro-Line Cake")
             hits = known.by_number.get((b, k))
             if hits:
-                inc = Record(name=staged.product_name(r.get("name") or ""), brand=b, sku=k)
+                inc = Record(name=name, brand=b, sku=k)
                 # the database's own name only: an alias would make agreement easier than the test means it to be
-                if any(names_agree(Record(name=h.name, brand=h.brand, sku=h.sku), inc) for h in hits):
+                if any(names_agree(Record(name=h.name, brand=h.brand, sku=h.sku), inc) or joined_agree(h.name, name)
+                       for h in hits):
                     agree += 1
                 else:
                     differ += 1
@@ -232,7 +249,7 @@ def collect(db: ProductDB, known: Known, trusted: dict[str, str], out_dir: str):
         owners = [o for o in owners.values() if names_agree(o, inc)]
         if owners:
             for o in owners:
-                if not o.sku and k not in known.holder:
+                if not o.sku and k not in known.holder and staged.brand(o.brand).lower() in ("", b.lower()):
                     gain[id(o)][(b, k)].add(label(store))
                 q = known.holder.get(k)
                 # the shop lists this barcode with a number another listing holds: one item listed twice

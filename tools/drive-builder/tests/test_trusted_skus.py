@@ -6,8 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "webcrawl"))
 
 from pf_builder.productdb import ProductDB, Record  # noqa: E402
-from trusted_skus import (FINALE, Known, damaged, holds_two_numbers, is_pro, read, repaired, run,  # noqa: E402
-                          same_item, trusted_sources)
+from trusted_skus import (FINALE, Known, damaged, holds_two_numbers, is_pro, joined_agree, read, repaired,  # noqa: E402
+                          run, same_item, score_sources, trusted_sources)
 
 DOM = "Dominator Fireworks"
 WORDS = ("zebra falcon otter badger heron lynx bison cobra eagle gecko hyena ibis jackal koala lemur mantis narwhal "
@@ -20,7 +20,7 @@ def upc(body: str) -> str:
     return body + str((10 - s % 10) % 10)
 
 
-B1, B2, B3 = upc("01234567890"), upc("03600029145"), upc("04210000526")
+B1, B2, B3, B4 = upc("01234567890"), upc("03600029145"), upc("04210000526"), upc("07051080123")
 
 
 def row(store, sku, name, **kw):
@@ -68,6 +68,23 @@ def test_a_name_with_lost_characters_is_damaged_but_a_question_in_a_name_is_not(
     assert repaired("Dark City Pack- Spawn ?it,  ??") == "Dark City Pack- Spawn"
 
 
+def test_a_name_written_as_one_word_or_two_agrees():
+    assert joined_agree("Nano Fury Standard Fountain", "Nanofury Fountain") and joined_agree("Boombox", "Boom Box 174-Shot")
+    assert not joined_agree("Back Track 28-Shot", "Flashback 28 Shots") and not joined_agree("Of The Night", "Ofthe")
+
+
+def test_a_pro_row_named_by_its_type_alone_does_not_count_against_a_shop(tmp_path):
+    known = Known(ProductDB([Record(name=f"{w.title()} Blast", brand=DOM, sku=f"DM{100 + i}") for i, w in enumerate(WORDS)],
+                            tmp_path / "db.csv"))
+    out = tmp_path / "out"
+    out.mkdir()
+    write(out / "shop.example.com.jsonl",
+          [row("shop.example.com", f"DM{100 + i}", f"{w.title()} Blast") for i, w in enumerate(WORDS[:20])]
+          + [row("shop.example.com", f"DM{100 + i}", "25-Shot Pro-Line Cake") for i in range(20, 25)]
+          + [row("shop.example.com", f"DM{100 + i}", f"{w.title()}blast") for i, w in enumerate(WORDS[25:30], 25)])
+    assert score_sources(known, str(out)) == [("shop.example.com", 25, 0, 0, "shop.example.com.jsonl")]
+
+
 def test_one_item_needs_more_than_one_shared_word():
     assert not same_item("Tank With Crackle", "Tank With Report")
     assert same_item("Spaceship", "Space Ship 25 Shot") and same_item("Night Owl", "Night Owl Crackle")
@@ -93,7 +110,8 @@ def test_a_trusted_shop_gives_a_number_joins_a_split_listing_and_adds_what_two_s
     split_num = Record(name="Night Owl", brand=DOM, sku="DM300")
     tank_bar = Record(name="Tank With Crackle", brand=DOM, upcs=[B3])
     tank_num = Record(name="Tank With Report", brand=DOM, sku="DM301")
-    db = ProductDB(held + [lone, split_bar, split_num, tank_bar, tank_num], tmp_path / "db.csv")
+    other_maker = Record(name="Twister Stix", brand="Cannon", upcs=[B4])
+    db = ProductDB(held + [lone, split_bar, split_num, tank_bar, tank_num, other_maker], tmp_path / "db.csv")
     out = tmp_path / "out"
     out.mkdir()
     shop = "shop.example.com"
@@ -102,6 +120,7 @@ def test_a_trusted_shop_gives_a_number_joins_a_split_listing_and_adds_what_two_s
           + [row(shop, "DM200", "Thunder King", upcs=[B1]),                  # gives the barcode product its number
              row(shop, "DM300", "Night Owl Crackle", upcs=[B2]),             # the barcode and number listings are one item
              row(shop, "DM301", "Tank With Crackle", upcs=[B3]),             # ... but these are two items
+             row(shop, "DM400", "Twister Stix", upcs=[B4]),                  # another maker's product: no number
              row(shop, "DM7/78", "Blast Combo - BUY 1 GET 1 FREE"),          # a bundle (glued, "DM778" looks like a number)
              row(shop, "DM777", "Glow Worm"),
              row(shop, "DM888", "Cake - 42s Blue Tail to Strobe"),            # a pro item
@@ -117,7 +136,7 @@ def test_a_trusted_shop_gives_a_number_joins_a_split_listing_and_adds_what_two_s
     assert n == dict(trusted=2, gained=1, joins=1, kept_apart=1, added=1, merged=0, thin=1)
     assert (lone.sku, lone.brand) == ("DM200", DOM) and "web-shop-example" in lone.sources
     assert split_bar not in db.records and B2 in split_num.upcs
-    assert tank_bar in db.records and tank_num.upcs == []
+    assert tank_bar in db.records and tank_num.upcs == [] and other_maker.sku == ""
     glow = db.records[-1]
     assert (glow.name, glow.sku, glow.video_url) == ("Glow Worm", "DM777", "https://www.youtube.com/watch?v=abcdefghijk")
     assert glow.sources == ["web-shop-example", "web-youtube-demos"]
