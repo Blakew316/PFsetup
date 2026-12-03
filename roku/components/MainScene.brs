@@ -499,6 +499,8 @@ sub play(p as Object)
 
     content = CreateObject("roSGNode", "ContentNode")
     content.url = p.url
+    ' https demos (most are now) validate against Roku's own certificate bundle on every firmware
+    content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
     content.title = p.name
     path = LCase(p.url)
     if Instr(1, path, "?") > 0 then path = Left(path, Instr(1, path, "?") - 1)
