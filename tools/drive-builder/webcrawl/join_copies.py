@@ -17,10 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pf_builder.barcode import match_key  # noqa: E402
-from pf_builder.productdb import ProductDB, Record, name_key, names_agree  # noqa: E402
-
-
-RANK = {"verified": 3, "high": 2, "medium": 1, "low": 0, "": -1}
+from pf_builder.productdb import ProductDB, Record, name_key, names_agree, take_better_video  # noqa: E402
 
 
 def join_copies(db: ProductDB) -> tuple[ProductDB, int]:
@@ -39,10 +36,7 @@ def join_copies(db: ProductDB) -> tuple[ProductDB, int]:
             continue
         out._merge_into(target, r)
         joined += 1
-        # the product keeps the best-rated demo any copy had (a maker's verified video over a name-matched one)
-        if r.video_url and RANK.get(r.confidence, 0) > RANK.get(target.confidence, -1):
-            target.video_url, target.video_title = r.video_url, r.video_title
-            target.video_channel, target.confidence = r.video_channel, r.confidence
+        take_better_video(target, r)  # the best-rated demo any copy had (a maker's verified video over a guess)
     return out, joined
 
 

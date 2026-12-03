@@ -21,7 +21,7 @@ python3 to_db.py                          # barcodes, maker item numbers, videos
 python3 youtube_match.py --apply          # demo videos from the brands' channels (see youtube_channels.txt)
 python3 unify_brands.py                   # one spelling per brand
 python3 join_copies.py                    # a product listed twice under one maker and item number becomes one
-python3 derive_upcs.py                    # Winda / T-Sky barcodes from item numbers, where known barcodes follow the rule
+python3 derive_upcs.py                    # barcodes from item numbers (Winda, Bright Star, T-Sky, Brothers, Black Cat, Miracle) where known barcodes follow the rule
 PF_PRICELISTS=~/pricelists python3 supplier_prices.py
 PF_PRICELISTS=~/pricelists python3 build_master.py   # -> $PF_CRAWL_DIR/PF-Fireworks-Master.xlsx
 ```

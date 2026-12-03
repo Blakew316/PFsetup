@@ -57,6 +57,18 @@ def names_agree(a: Record, b: Record) -> bool:
     return bool(words_a & words_b)
 
 
+VIDEO_RANK = {"verified": 3, "high": 2, "medium": 1, "low": 0, "": -1}
+
+
+def take_better_video(existing: "Record", incoming: "Record") -> bool:
+    """Give ``existing`` the incoming demo if it is rated higher: never a guess over a verified video."""
+    if incoming.video_url and VIDEO_RANK.get(incoming.confidence, 0) > VIDEO_RANK.get(existing.confidence, -1):
+        existing.video_url, existing.video_title = incoming.video_url, incoming.video_title
+        existing.video_channel, existing.confidence = incoming.video_channel, incoming.confidence
+        return True
+    return False
+
+
 @dataclass
 class Record:
     name: str
@@ -244,12 +256,7 @@ class ProductDB:
                 existing.upcs.append(upc)
         if incoming.name and name_key(incoming.name) not in {name_key(n) for n in existing.names()}:
             existing.aliases.append(incoming.name)
-        rank = {"verified": 3, "high": 2, "medium": 1, "low": 0, "": -1}
-        if incoming.video_url and rank.get(incoming.confidence, 0) > rank.get(existing.confidence, -1):
-            existing.video_url = incoming.video_url
-            existing.video_title = incoming.video_title
-            existing.video_channel = incoming.video_channel
-            existing.confidence = incoming.confidence
+        take_better_video(existing, incoming)
         existing.updated = today
         self._reindex(existing)
         return existing

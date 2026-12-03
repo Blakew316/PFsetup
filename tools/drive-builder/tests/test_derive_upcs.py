@@ -48,7 +48,7 @@ def test_a_range_that_uses_another_prefix_gets_nothing():
     db = ProductDB([known("TS5100", "Alpha"), known("TS5101", "Bravo"), known("TS5102", "Charlie"),
                     known("TS0503", "Four Ways", "840142205037"), known("TS0505", "Dice", "840142205051"),
                     known("TS0523", "Spectacle"), bare("TS0511", "Fourth Of July Finale"), bare("TS5103", "Delta")])
-    new, stats, _ = derive(db, min_share=0.6, **LOW)
+    new, stats, _ = derive(db, min_share=0.6, maker_share=0.6, **LOW)
     assert next(r for r in new.records if r.sku == "TS0511").upcs == []
     assert next(r for r in new.records if r.sku == "TS5103").upcs == ["841527151031"] and stats["derived"] == 1
 
@@ -60,10 +60,27 @@ def test_the_same_product_listed_twice_is_joined_and_others_are_left_alone():
     db = ProductDB([known("TS5100", "Alpha"), known("TS5101", "Bravo"), store_copy, unrelated, pink,
                     known("TS4122", "Echo"), known("TS4123", "Foxtrot"), bare("TS5282", "100'S Jewel Strike"),
                     bare("TS5224", "10'S Golden Palm"), bare("TS4120", "352'S Rotating Machine Gun")])
-    new, stats, conflicts = derive(db, min_share=0.6, **LOW)
+    new, stats, conflicts = derive(db, min_share=0.6, maker_share=0.6, **LOW)
     assert len(new.records) == 9
     assert store_copy.sku == "TS5282" and "100'S Jewel Strike" in store_copy.aliases
     assert next(r for r in new.records if r.sku == "TS5224").upcs == []       # code is on an unrelated product
     assert next(r for r in new.records if r.sku == "TS4120").upcs == []       # code is on another item number
     assert pink.aliases == [] and unrelated.name == "Blue Thunder Fountain"
     assert stats["joined"] == 1 and stats["left_out"] == 2 and len(conflicts) == 2
+
+
+def test_a_store_listing_found_through_the_makers_barcode_takes_the_makers_name():
+    winco = Record(name="Close Encounters", brand="Winco", upcs=["841527152823"], sources=["web-store"])
+    db = ProductDB([known("TS5100", "Alpha"), known("TS5101", "Bravo"), winco, bare("TS5282", "Close Encounters")])
+    new, stats, _ = derive(db, **LOW)
+    assert stats["joined"] == 1 and len(new.records) == 3
+    assert winco.brand == TSKY and winco.sku == "TS5282"
+
+
+def test_a_joined_listing_keeps_the_better_rated_demo():
+    store = Record(name="Jewel Strike", brand=TSKY, upcs=["841527152823"], video_url="https://youtu.be/aaaaaaaaaaa",
+                   confidence="medium", sources=["web-store"])
+    maker = bare("TS5282", "100'S Jewel Strike")
+    maker.video_url, maker.video_channel, maker.confidence = "https://youtu.be/bbbbbbbbbbb", "T-Sky Fireworks", "verified"
+    new, stats, _ = derive(ProductDB([known("TS5100", "Alpha"), known("TS5101", "Bravo"), store, maker]), **LOW)
+    assert stats["joined"] == 1 and store.video_url.endswith("bbbbbbbbbbb") and store.confidence == "verified"

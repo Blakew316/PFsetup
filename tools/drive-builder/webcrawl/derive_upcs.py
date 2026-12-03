@@ -1,10 +1,11 @@
 """Barcodes worked out from item numbers, for makers whose retail barcodes spell out the item number.
 
 Winda's P4024 carries 705108 40240 3 on the box and 705108 94024 0 on the case; T-Sky's TS5721 carries
-841527 15721 7. A rule is used only where the products that already have both an item number and a real barcode
-follow it, measured again on every run from barcodes that were not worked out here: at least 90% of at least 50 of
-the maker's products, and at least 90% of at least 5 in the item-number range (letters and first digit: "TS5").
-Ranges differ: T-Sky's 0xxx items mostly carry another company prefix (840142), so they get nothing.
+841527 15721 7, Brothers' BP2030 687985 20301 x, Black Cat's BC2153 715244 02153 6. A rule is used only where the
+products that already have both an item number and a real barcode follow it, measured again on every run from
+barcodes that were not worked out here: at least 85% of at least 15 of the maker's products, and at least 90% of at
+least 5 in the item-number range (letters and first digit: "TS5"), which is the check that counts: ranges differ.
+T-Sky's 0xxx items mostly carry another company prefix (840142), so they get nothing.
 
 A product with the item number but no barcode is then merged again carrying the barcodes the rule gives, through the
 database's barcode-checked merge: if a barcode is already on a product whose name agrees ("100'S Jewel Strike" /
@@ -22,14 +23,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pf_builder.barcode import match_key  # noqa: E402
-from pf_builder.productdb import ProductDB, Record  # noqa: E402
+from pf_builder.productdb import ProductDB, Record, name_key, take_better_video  # noqa: E402
 
 DERIVED = "upc-derived"
 # maker, item number pattern (group 1: letters, group 2: the digits the barcode carries), 11-digit barcode bodies
+# (reviewed against the database: the share of known barcodes each template matches is printed on every run)
 RULES = [
     ("Winda Fireworks", r"(P)(\d{4})", ("705108{d}0", "7051089{d}")),
+    ("Bright Star Fireworks", r"(BS)-?(\d{4})", ("705108{d}6", "705108{d}8")),   # two colourways, both printed
     ("T-Sky Fireworks", r"(TS|MC)(\d{4})", ("8415271{d}",)),
     ("Mecha Fireworks", r"(MC)(\d{4})", ("8415271{d}",)),
+    ("Brothers Pyrotechnics", r"(BP)[- ]?(\d{4})", ("687985{d}1",)),
+    ("Black Cat Fireworks", r"(BC)[- ]?(\d{4})", ("7152440{d}",)),
+    ("Miracle Fireworks", r"(M)-?(\d{3})", ("8753300{d}8",)),
 ]
 
 
@@ -64,8 +70,8 @@ def support(db: ProductDB, brand: str, pattern: str, template: str) -> dict[str,
     return {k: (f, n) for k, (f, n) in tally.items()}
 
 
-def derive(db: ProductDB, min_share: float = 0.9, min_known: int = 50,
-           min_range: int = 5) -> tuple[ProductDB, dict, list[str]]:
+def derive(db: ProductDB, min_share: float = 0.9, min_known: int = 15, min_range: int = 5,
+           maker_share: float = 0.85) -> tuple[ProductDB, dict, list[str]]:
     """A database where item-number-only products of the rules' makers carry their barcodes; with counts and conflicts."""
     report: list[str] = []
     usable: dict[tuple[str, str], dict[str, list[str]]] = {}
@@ -73,7 +79,7 @@ def derive(db: ProductDB, min_share: float = 0.9, min_known: int = 50,
         for t in templates:
             tally = support(db, brand, pattern, t)
             follow, known = tally.get("", (0, 0))
-            if known < min_known or follow < min_share * known:
+            if known < min_known or follow < maker_share * known:
                 report.append(f"{brand} {t}: {follow}/{known} follow, not used")
                 continue
             ranges = sorted(k for k, (f, n) in tally.items() if k and n >= min_range and f >= min_share * n)
@@ -103,6 +109,7 @@ def derive(db: ProductDB, min_share: float = 0.9, min_known: int = 50,
                 keep.append(code)
             else:
                 conflicts.append(f"{code}: worked out for {r.name!r} ({r.sku}), but it is on {other.name!r} ({other.sku})")
+        holders = [o for c in keep for o in out.all_by_code(c)]
         fresh = [c for c in keep if not out.all_by_code(c)]
         left, before = len(codes) - len(keep), len(conflicts)
         r.upcs = keep
@@ -114,8 +121,13 @@ def derive(db: ProductDB, min_share: float = 0.9, min_known: int = 50,
                 counts["derived"] += 1
         else:
             counts["joined"] += 1
+            take_better_video(kept, r)
             if fresh and DERIVED not in kept.sources:
                 kept.sources.append(DERIVED)
+            # found through the maker's own barcode: a store's or distributor's name in the brand ("Winco" on a
+            # Black Cat cake "By BC") gives way to the maker
+            if any(o is kept for o in holders) and name_key(kept.brand) != name_key(r.brand):
+                kept.brand = r.brand
     return out, {"rules": report, **counts}, conflicts
 
 
