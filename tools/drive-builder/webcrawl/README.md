@@ -19,6 +19,9 @@ python3 probe.py domains.txt probe.jsonl  # which sites have Shopify / WooCommer
 xargs -P 12 -L 1 sh -c 'python3 crawl.py "$0" "$1" "$PF_CRAWL_DIR/out/$1.jsonl"' < sites.txt
 python3 to_db.py                          # barcodes, maker item numbers, videos -> products.csv
 python3 youtube_match.py --apply          # demo videos from the brands' channels (see youtube_channels.txt)
+python3 unify_brands.py                   # one spelling per brand
+python3 join_copies.py                    # a product listed twice under one maker and item number becomes one
+python3 derive_upcs.py                    # Winda / T-Sky barcodes from item numbers, where known barcodes follow the rule
 PF_PRICELISTS=~/pricelists python3 supplier_prices.py
 PF_PRICELISTS=~/pricelists python3 build_master.py   # -> $PF_CRAWL_DIR/PF-Fireworks-Master.xlsx
 ```

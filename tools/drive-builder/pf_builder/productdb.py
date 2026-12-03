@@ -162,13 +162,21 @@ class ProductDB:
         return sorted(found.values(), key=lambda r: pos.get(id(r), 1 << 30))
 
     # ---- lookups ----------------------------------------------------------
-    def by_code(self, code: str) -> Record | None:
+    def all_by_code(self, code: str) -> list[Record]:
+        """Every record carrying ``code`` as its item number or a barcode, in database order.
+
+        Item numbers repeat across makers, so one code can belong to several products.
+        """
         key = match_key(code)
         if not key:
-            return None
+            return []
         codes, _, pos = self._indexes()
         hits = [r for r in codes.get(key, []) if key in r.code_keys()]
-        return min(hits, key=lambda r: pos.get(id(r), 1 << 30)) if hits else None
+        return sorted(hits, key=lambda r: pos.get(id(r), 1 << 30))
+
+    def by_code(self, code: str) -> Record | None:
+        hits = self.all_by_code(code)
+        return hits[0] if hits else None
 
     def by_name(self, name: str, brand: str = "", cutoff: float = 0.88) -> Record | None:
         """Exact (normalized) name or alias first, then a close fuzzy match."""
@@ -302,17 +310,21 @@ class ProductDB:
           the two sources is wrong, so it is left out and reported in ``conflicts``.
         """
         notes = conflicts if conflicts is not None else []
+        # Every product holding a code is weighed, not just the first: when an item number is on two products
+        # and the first is the other one, a re-import of the second was otherwise added again as a new product
+        # on every run.
         for upc in list(incoming.upcs):
-            owner = self.by_code(upc)
-            if owner is not None and not names_agree(owner, incoming):
+            owners = self.all_by_code(upc)
+            if owners and not any(names_agree(o, incoming) for o in owners):
+                owner = owners[0]
                 notes.append(f"{upc}: {incoming.name!r} ({incoming.brand}, {'|'.join(incoming.sources)}) "
                              f"is already {owner.name!r} ({owner.brand}, {'|'.join(owner.sources)})")
                 incoming.upcs.remove(upc)
-        existing = next((o for o in (self.by_code(u) for u in incoming.upcs) if o), None)
+        existing = next((o for u in incoming.upcs for o in self.all_by_code(u) if names_agree(o, incoming)), None)
         if existing is None and incoming.sku:
-            owner = self.by_code(incoming.sku)
-            existing = owner if owner is not None and names_agree(owner, incoming) else None
-            if owner is not None and existing is None:
+            owners = self.all_by_code(incoming.sku)
+            existing = next((o for o in owners if names_agree(o, incoming)), None)
+            if owners and existing is None:
                 return self._merge_into(None, incoming)  # same item number, different product
         if existing is None:
             # Exact name: same brand, or a product we know nothing else about yet. A

@@ -287,6 +287,26 @@ def test_a_barcode_owned_by_another_product_is_reported_not_merged(tmp_path):
     assert len(notes) == 1 and "027736033607" in notes[0]
 
 
+def test_an_import_run_again_joins_its_product_when_another_product_shares_the_item_number(tmp_path):
+    # Only the first holder of BC2212 used to be weighed: its name disagreed, so the Virginia list's "Shhhh!" was
+    # added as a new product on every run (ten copies).
+    db = ProductDB([Record(name="Crackling Comet", brand="Black Cat Fireworks", sku="BC2212", sources=["web-blackcat"]),
+                    Record(name="Shhhh!", brand="Black Cat Fireworks", sku="BC2212", sources=["va-2026"])],
+                   tmp_path / "db.csv")
+    again = db.merge_checked(Record(name="Shhhh!", brand="Black Cat Fireworks", sku="BC 2212", sources=["web-va"]))
+    assert len(db.records) == 2 and again is db.records[1] and again.sources == ["va-2026", "web-va"]
+
+
+def test_a_barcode_on_two_products_joins_the_one_whose_name_agrees(tmp_path):
+    db = ProductDB([Record(name="Blast Master", brand="TNT Fireworks", upcs=["027736033607"], sources=["tnt"]),
+                    Record(name="Sky Dragon", brand="Other", upcs=["027736033607"], sources=["shop"])],
+                   tmp_path / "db.csv")
+    notes = []
+    rec = db.merge_checked(Record(name="Sky Dragon 25 Shot", brand="Other", upcs=["027736033607"], sources=["shop2"]),
+                           notes)
+    assert rec is db.records[1] and len(db.records) == 2 and notes == []
+
+
 # ----------------------------------------------------- DC-style approved list
 
 DC = """
