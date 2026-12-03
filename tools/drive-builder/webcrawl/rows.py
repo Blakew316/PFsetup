@@ -13,6 +13,19 @@ def load(folder=None):
 # Sites with "fireworks" in the name that sell something else (an Italian hardware shop)
 NOT_FIREWORKS_STORES = {"diablofireworks.com", "rocky-roads-housing-foundation-inc.square.site"}
 
+# A query string that names one product is a product page: ?products_id= (osCommerce, Zen Cart), Product_Code=
+# (Miva), ?ID= (a state rule's notice file), ?list_57/633.html.
+PRODUCT_QUERY = re.compile(r"(?i)[?&](variant|id|product_?id|products_id|product_code|p|pid)=|\?list_\d+/\d+\.html")
+# The lines of one document (a Google Sheets export, a price-list download) all carry the document's address.
+DOCUMENT_ROWS = 5
+
+def _listing_page(r, rows_with_url):
+    """A row read from a filtered listing URL (?page=4, ?sort=price) rather than from a product or a document."""
+    url = r.get("url", "")
+    if "?" not in url or PRODUCT_QUERY.search(url):
+        return False
+    return rows_with_url < DOCUMENT_ROWS or bool(re.search(r"(?i)youtube\.com|youtu\.be", url))
+
 def clean(rows):
     import sys as _s; _s.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
     from pf_builder.sources import normalize_gtin
@@ -29,7 +42,8 @@ def clean(rows):
         if code and len(re.sub(r"\D", "", r["sku"])) >= 12 and code not in (r.get("upcs") or []):
             r["upcs"] = (r.get("upcs") or []) + [code]
     # listing pages: a filtered URL, or one page title shared by several URLs of the same store
-    rows = [r for r in rows if not ("?" in r.get("url", "") and not re.search(r"[?&](variant|id|product_id|p)=", r["url"]))]
+    shared = collections.Counter((r["store"], r.get("url", "")) for r in rows)
+    rows = [r for r in rows if not _listing_page(r, shared[(r["store"], r.get("url", ""))])]
     per = collections.Counter((r["store"], r["name"].strip().lower()) for r in rows)
     rows = [r for r in rows if per[(r["store"], r["name"].strip().lower())] <= 2]
     # one product seen twice in the same store (two URLs): keep the fuller row
