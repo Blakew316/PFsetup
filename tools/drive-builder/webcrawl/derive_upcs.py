@@ -36,6 +36,7 @@ RULES = [
     ("Brothers Pyrotechnics", r"(BP)[- ]?(\d{4})", ("687985{d}1",)),
     ("Black Cat Fireworks", r"(BC)[- ]?(\d{4})", ("7152440{d}",)),
     ("Miracle Fireworks", r"(M)-?(\d{3})", ("8753300{d}8",)),
+    ("Magnus", r"(M)-?(\d{4})", ("8491070{d}",)),                                # M1523 -> 849107 01523 0
 ]
 
 
