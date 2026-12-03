@@ -302,7 +302,8 @@ grant execute on function public.pf_inventory_prune(text) to service_role;
 
 -- Several build pipelines import with their own row keys: a row whose key is new is skipped when another pipeline (or
 -- an admin) already holds the same product, by barcode or by market, brand and name; rows whose key exists are
--- refreshed as before (applied as migration pf_inventory_import_skip_other_pipelines_duplicates).
+-- refreshed as before. The two checks are separate lookups so each uses its index (applied as migrations
+-- pf_inventory_import_skip_other_pipelines_duplicates and pf_inventory_import_duplicate_check_by_index).
 create or replace function public.pf_inventory_import(p_rows jsonb, p_batch text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare n int; mine text := coalesce(substring(p_batch from '^[^0-9]*'), '');
@@ -327,11 +328,13 @@ begin
     prices_by_store text, sources text, description text)
   where r.key is not null and coalesce(r.name, '') <> ''
     and (exists (select 1 from public.pf_inventory k where k.key = r.key)
-         or not exists (select 1 from public.pf_inventory o
-                        where o.deleted_at is null and coalesce(o.import_pipeline, '') <> mine
-                          and ((coalesce(r.barcode, '') <> '' and o.barcode = r.barcode)
-                               or (o.market = coalesce(r.market, 'US consumer (1.4G)') and o.brand = coalesce(r.brand, '')
-                                   and o.name = left(r.name, 300)))))
+         or (not exists (select 1 from public.pf_inventory o
+                         where coalesce(r.barcode, '') <> '' and o.barcode <> '' and o.barcode = r.barcode
+                           and o.deleted_at is null and coalesce(o.import_pipeline, '') <> mine)
+             and not exists (select 1 from public.pf_inventory o
+                             where o.deleted_at is null and o.market = coalesce(r.market, 'US consumer (1.4G)')
+                               and o.brand = coalesce(r.brand, '') and o.name = left(r.name, 300)
+                               and coalesce(o.import_pipeline, '') <> mine)))
   on conflict (key) do update set brand = excluded.brand, name = excluded.name, market = excluded.market,
     type = excluded.type, category = excluded.category, item_number = excluded.item_number, barcode = excluded.barcode,
     more_barcodes = excluded.more_barcodes, store_skus = excluded.store_skus, shots = excluded.shots,
@@ -350,3 +353,34 @@ end $$;
 
 revoke all on function public.pf_inventory_import(jsonb, text) from public, anon, authenticated;
 grant execute on function public.pf_inventory_import(jsonb, text) to service_role;
+
+-- The cleanup with bounded work (applied as migration pf_inventory_prune_bounded_counts): it counts only the stale rows of
+-- the importing pipeline, then checks the batch holds at least 1,000 rows and 1.5 times the stale count (the same as "at
+-- least 60% of the pipeline's rows"), counting the batch only up to that threshold.
+create or replace function public.pf_inventory_prune(p_batch text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare prefix text; stale int; need int; fresh int; n int;
+begin
+  if coalesce(p_batch, '') = '' then raise exception 'batch required'; end if;
+  prefix := substring(p_batch from '^[^0-9]*');
+  if coalesce(prefix, '') = '' then raise exception 'batch % has no pipeline prefix; not pruning', p_batch; end if;
+  select count(*) into stale from public.pf_inventory
+    where import_pipeline = prefix and (import_batch < p_batch or import_batch > p_batch)
+      and origin = 'master' and edited_at is null and deleted_at is null;
+  if stale = 0 then return jsonb_build_object('pruned', 0); end if;
+  need := greatest(1000, ceil(1.5 * stale)::int);
+  select count(*) into fresh from (select 1 from public.pf_inventory where import_batch = p_batch limit need) s;
+  if fresh < need then
+    raise exception 'batch % holds fewer than % rows while % rows of its pipeline are stale; not pruning', p_batch, need, stale;
+  end if;
+  delete from public.pf_inventory where id in (
+    select id from public.pf_inventory
+    where import_pipeline = prefix and (import_batch < p_batch or import_batch > p_batch)
+      and origin = 'master' and edited_at is null and deleted_at is null
+    limit 1000);
+  get diagnostics n = row_count;
+  return jsonb_build_object('pruned', n, 'stale_before', stale);
+end $$;
+
+revoke all on function public.pf_inventory_prune(text) from public, anon, authenticated;
+grant execute on function public.pf_inventory_prune(text) to service_role;
