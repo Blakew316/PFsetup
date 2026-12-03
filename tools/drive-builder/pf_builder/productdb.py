@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from .barcode import match_key
+from .videolinks import streamable
 
 BUNDLED = Path(__file__).with_name("data") / "products.csv"
 COLUMNS = ["name", "brand", "sku", "upcs", "category", "video_url", "video_title",
@@ -99,7 +100,7 @@ class ProductDB:
                     sku=row.get("sku", ""),
                     upcs=[u for u in row.get("upcs", "").split("|") if u.strip()],
                     category=row.get("category", ""),
-                    video_url=row.get("video_url", ""),
+                    video_url=streamable(row.get("video_url", "")),
                     video_title=row.get("video_title", ""),
                     video_channel=row.get("video_channel", ""),
                     confidence=row.get("confidence", ""),
@@ -115,7 +116,7 @@ class ProductDB:
         writer = csv.writer(buffer)
         writer.writerow(COLUMNS)
         for r in sorted(self.records, key=lambda r: (r.brand.lower(), name_key(r.name))):
-            writer.writerow([r.name, r.brand, r.sku, "|".join(r.upcs), r.category, r.video_url,
+            writer.writerow([r.name, r.brand, r.sku, "|".join(r.upcs), r.category, streamable(r.video_url),
                              r.video_title, r.video_channel, r.confidence, "|".join(r.aliases), r.updated,
                              "|".join(r.sources)])
         path.parent.mkdir(parents=True, exist_ok=True)
