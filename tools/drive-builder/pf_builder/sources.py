@@ -381,7 +381,8 @@ class PoliteFetcher:
             import gzip
             data = gzip.decompress(data)
         text = data.decode("utf-8", errors="replace")
-        if status in (401, 403, 429) or (status >= 400 and _BOT_WALL.search(text[:5000])):
+        # 409 is how several hosting firewalls turn a crawler away; treat it like 403, not as a page to skip
+        if status in (401, 403, 409, 429) or (status >= 400 and _BOT_WALL.search(text[:5000])):
             raise Blocked(f"{host} answered {status} for {url}")
         if status >= 400:
             raise urllib.error.HTTPError(url, status, "HTTP error", None, None)  # type: ignore[arg-type]

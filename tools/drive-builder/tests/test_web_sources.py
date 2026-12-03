@@ -90,7 +90,7 @@ def test_fetcher_obeys_robots_txt():
     assert "https://a.test/private/x" not in site.calls
 
 
-@pytest.mark.parametrize("status,body", [(403, "Forbidden"), (429, "slow down"),
+@pytest.mark.parametrize("status,body", [(403, "Forbidden"), (409, "Conflict"), (429, "slow down"),
                                          (200, "<html><body>Please confirm you're not a robot (captcha)</body></html>")])
 def test_fetcher_stops_on_refusals_and_bot_checks(status, body):
     site = FakeSite({"https://a.test/robots.txt": (200, ""), "https://a.test/p": (status, body)})
