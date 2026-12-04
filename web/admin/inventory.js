@@ -5,7 +5,7 @@
 // ---------- inventory: list state ----------
 const SORTS = { brand: "asc", name: "asc", recent: "desc", price: "desc", cost: "desc" }; // each order's natural direction
 const HAS = ["", "video", "no_video", "barcode", "no_barcode", "cost", "no_cost", "price", "no_price", "edited", "added"];
-const DEFAULTS = { q: "", market: "", type: "", has: "", sort: "brand", dir: "asc", per: 50, page: 0 };
+const DEFAULTS = { q: "", market: "", type: "", has: "", sort: "name", dir: "asc", per: 50, page: 0 };
 
 // The words in the box, as the search sends them: a space typed between or after words changes nothing,
 // so it must not reload the list (that reload made the table flash on every space).
@@ -25,7 +25,7 @@ let anchorIndex = null;     // last row clicked, for shift-click ranges
 
 function restoreInventory() {
   const s = { ...DEFAULTS, ...(store.get(INVENTORY_KEY) || {}) };
-  if (!SORTS[s.sort]) s.sort = "brand";
+  if (!SORTS[s.sort]) s.sort = "name";
   if (s.dir !== "asc" && s.dir !== "desc") s.dir = SORTS[s.sort];
   if (!HAS.includes(s.has)) s.has = "";
   if (![25, 50, 100].includes(Number(s.per))) s.per = 50;
@@ -54,7 +54,7 @@ function syncControls() {
   setSelect($("if-type"), inv.type);
   $("if-has").value = inv.has;
   $("if-sort").value = `${inv.sort}:${inv.dir}`;
-  if ($("if-sort").selectedIndex < 0) $("if-sort").value = "brand:asc";
+  if ($("if-sort").selectedIndex < 0) $("if-sort").value = "name:asc";
   $("inv-per").value = String(inv.per);
   for (const id of ["if-market", "if-type", "if-has"]) $(id).classList.toggle("active", Boolean($(id).value));
   $("if-clear").hidden = !filtered();

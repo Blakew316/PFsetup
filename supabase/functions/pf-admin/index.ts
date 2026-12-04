@@ -268,8 +268,24 @@ async function inventory(b: any): Promise<Response | null> {
     // Every word typed must appear somewhere in the product: maker, name, type, item number, store SKUs or
     // barcodes (search_text, see the pf_inventory_search_text migration). Words are cut to letters and digits,
     // as search_text is, so "Space-Ranger", "space  ranger" and "SPACE RANGER" all search the same.
+    // Without words, the list reads the sort indexes directly.
     const words = [...new Set(String(b.q ?? "").slice(0, 80).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean))].slice(0, 8);
-    for (const w of words) q = q.like("search_text", `%${w}%`);
+    const sort = INV_SORT[String(b.sort)] ?? INV_SORT.name;
+    const asc = b.dir === "asc" ? true : b.dir === "desc" ? false : sort.asc;
+    const sortKey = Object.keys(INV_SORT).find((k) => INV_SORT[k] === sort);
+    if (words.length) {
+      // A search: pf_inventory_find ranks the matches as a person expects while typing (names starting with
+      // what was typed first, A to Z; see the pf_inventory_ranked_search migration).
+      const { data, error } = await db.rpc("pf_inventory_find", {
+        p_words: words, p_market: String(b.market ?? ""), p_type: String(b.type ?? ""), p_has: String(b.has ?? ""),
+        p_sort: sortKey, p_asc: asc, p_limit: per, p_offset: page * per,
+      });
+      if (error) return reply(500, { error: error.message });
+      const cols = (exporting ? INV_EXPORT : INV_LIST).split(",").map((c) => c.trim());
+      // deno-lint-ignore no-explicit-any
+      const items = (data?.items ?? []).map((r: any) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
+      return reply(200, { items, total: Number(data?.total) || 0, page, per, sort: sortKey, dir: asc ? "asc" : "desc" });
+    }
     if (b.market) q = q.eq("market", String(b.market));
     if (b.type) q = q.eq("type", String(b.type));
     const has = String(b.has ?? "");
@@ -283,14 +299,12 @@ async function inventory(b: any): Promise<Response | null> {
     if (has === "no_price") q = q.is("shelf_median", null);
     if (has === "edited") q = q.not("edited_at", "is", null);
     if (has === "added") q = q.eq("origin", "admin").not("edited_at", "is", null);
-    const sort = INV_SORT[String(b.sort)] ?? INV_SORT.brand;
-    const asc = b.dir === "asc" ? true : b.dir === "desc" ? false : sort.asc;
     for (const col of [...sort.cols, "id"]) {
       q = q.order(col, { ascending: asc, nullsFirst: sort.nullable && col !== "id" ? false : !asc });
     }
     const { data, error, count } = await q.range(page * per, page * per + per - 1);
     if (error) return reply(500, { error: error.message });
-    return reply(200, { items: data, total: count ?? 0, page, per, sort: Object.keys(INV_SORT).find((k) => INV_SORT[k] === sort), dir: asc ? "asc" : "desc" });
+    return reply(200, { items: data, total: count ?? 0, page, per, sort: sortKey, dir: asc ? "asc" : "desc" });
   }
   if (b.action === "inventory_get") {
     if (!UUID.test(String(b.id ?? ""))) return reply(404, { error: "No such item" });

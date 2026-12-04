@@ -11,7 +11,7 @@ const AUTH = SUPABASE + "/auth/v1";
 const PUBLIC_KEY = "sb_publishable_exFUL5voOBa-XERzwFLkqg_DKEydcc3";
 const SESSION_KEY = "pf.admin.session";
 const VIEW_KEY = "pf.admin.view";
-const INVENTORY_KEY = "pf.admin.inventory";
+const INVENTORY_KEY = "pf.admin.inventory.v2"; // v2: A–Z by name is the default order
 const ONLINE_MS = 15 * 60 * 1000; // TVs check in every 5 minutes; seen in the last 15 = online
 const SVG = "http://www.w3.org/2000/svg";
 
