@@ -7,6 +7,10 @@ const SORTS = { brand: "asc", name: "asc", recent: "desc", price: "desc", cost: 
 const HAS = ["", "video", "no_video", "barcode", "no_barcode", "cost", "no_cost", "price", "no_price", "edited", "added"];
 const DEFAULTS = { q: "", market: "", type: "", has: "", sort: "brand", dir: "asc", per: 50, page: 0 };
 
+// The words in the box, as the search sends them: a space typed between or after words changes nothing,
+// so it must not reload the list (that reload made the table flash on every space).
+const typedQuery = () => $("iq").value.replace(/\s+/g, " ").trim().slice(0, 80);
+
 let inv = restoreInventory();
 let items = [];          // the page on screen
 let total = 0;           // how many items match (approximate when large)
@@ -27,6 +31,7 @@ function restoreInventory() {
   if (![25, 50, 100].includes(Number(s.per))) s.per = 50;
   s.page = Math.max(0, Math.floor(Number(s.page)) || 0);
   for (const k of ["q", "market", "type"]) s[k] = String(s[k] || "").slice(0, 80);
+  s.q = s.q.replace(/\s+/g, " ").trim();
   return s;
 }
 const saveInventory = () => store.set(INVENTORY_KEY, inv);
@@ -41,9 +46,9 @@ function resetInventory() {
 
 /** Puts the state into the toolbar controls (after a restore or a change made elsewhere). */
 function syncControls() {
-  // Only rewrite the box when the search changed elsewhere (restore, Clear). Writing the trimmed query back
-  // while someone types deletes the space they just typed and moves the cursor.
-  if ($("iq").value.trim().slice(0, 80) !== inv.q) $("iq").value = inv.q;
+  // Only rewrite the box when the search changed elsewhere (restore, Clear), never while someone types in it:
+  // writing the trimmed query back deletes the space they just typed and moves the cursor.
+  if (typedQuery() !== inv.q && document.activeElement !== $("iq")) $("iq").value = inv.q;
   $("iq-x").hidden = !$("iq").value;
   setSelect($("if-market"), inv.market);
   setSelect($("if-type"), inv.type);
@@ -337,10 +342,11 @@ let searchTimer = 0;
 $("iq").addEventListener("input", () => {
   $("iq-x").hidden = !$("iq").value;
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => setList({ q: $("iq").value.trim().slice(0, 80) }), 280);
+  if (typedQuery() === inv.q) return;
+  searchTimer = setTimeout(() => { if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }, 300);
 });
 $("iq").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { clearTimeout(searchTimer); setList({ q: $("iq").value.trim().slice(0, 80) }); }
+  if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }
   if (e.key === "Escape" && $("iq").value) { e.preventDefault(); $("iq").value = ""; setList({ q: "" }); }
 });
 // The X in the box: empties it and shows every item again, whatever the browser does with its own clear button.
