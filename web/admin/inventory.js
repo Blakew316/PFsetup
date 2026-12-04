@@ -343,7 +343,7 @@ $("iq").addEventListener("input", () => {
   $("iq-x").hidden = !$("iq").value;
   clearTimeout(searchTimer);
   if (typedQuery() === inv.q) return;
-  searchTimer = setTimeout(() => { if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }, 300);
+  searchTimer = setTimeout(() => { if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }, 200);
 });
 $("iq").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }

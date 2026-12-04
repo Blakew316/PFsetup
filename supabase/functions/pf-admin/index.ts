@@ -344,15 +344,29 @@ async function inventory(b: any): Promise<Response | null> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Tokens already checked as an admin's, kept for a minute: every keystroke of an inventory search is a
+// request, and checking the token (Auth) and the admin list each time added two round trips to each one.
+// A minute is how long a removed admin or a signed-out token can still be served by this instance.
+const ADMIN_TTL = 60_000;
+const adminTokens = new Map<string, number>(); // access token -> checked until (ms)
+
 /** Who is calling: "none" (no valid Supabase Auth access token), "user" (signed in, not an admin) or "admin". */
 async function caller(req: Request): Promise<"none" | "user" | "admin"> {
   const auth = req.headers.get("authorization") ?? "";
   const jwt = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (jwt.split(".").length !== 3) return "none";
+  const now = Date.now();
+  if ((adminTokens.get(jwt) ?? 0) > now) return "admin";
   const { data, error } = await db.auth.getUser(jwt);
   if (error || !data?.user) return "none";
   const { data: row } = await db.from("pf_admins").select("user_id").eq("user_id", data.user.id).maybeSingle();
-  return row ? "admin" : "user";
+  if (!row) return "user";
+  if (adminTokens.size > 200) for (const [k, until] of adminTokens) if (until <= now) adminTokens.delete(k);
+  if (adminTokens.size > 200) adminTokens.clear();
+  let exp = Infinity;
+  try { exp = Number(JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp) * 1000 || Infinity; } catch { /* checked above */ }
+  adminTokens.set(jwt, Math.min(now + ADMIN_TTL, exp));
+  return "admin";
 }
 
 Deno.serve(async (req) => {
