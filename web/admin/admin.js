@@ -73,14 +73,19 @@ async function refresh() {
   catch { saveSession(null); return false; }
 }
 
-async function call(action, body = {}, retried = false) {
+// Actions that only read; any other inventory action changes items, and the inventory forgets the pages it kept.
+const READS = new Set(["inventory_list", "inventory_get", "inventory_stats"]);
+
+/** Calls pf-admin. signal: an AbortSignal, so a search typed over can drop the request it replaced. */
+async function call(action, body = {}, retried = false, signal = undefined) {
   if (session && session.expires_at - 60 < Date.now() / 1000) await refresh();
   const headers = { "Content-Type": "application/json" };
   if (session) headers.Authorization = "Bearer " + session.access_token;
-  const res = await fetch(API, { method: "POST", headers, body: JSON.stringify({ action, ...body }) });
+  const res = await fetch(API, { method: "POST", headers, body: JSON.stringify({ action, ...body }), signal });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && session && !retried && await refresh()) return call(action, body, true);
+  if (res.status === 401 && session && !retried && await refresh()) return call(action, body, true, signal);
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });
+  if (action.startsWith("inventory_") && !READS.has(action)) document.dispatchEvent(new Event("pf:inventory-changed"));
   return data;
 }
 

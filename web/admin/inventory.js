@@ -17,6 +17,12 @@ let total = 0;           // how many items match (approximate when large)
 let approx = false;
 let listLoaded = false;
 let listSeq = 0;         // only the newest list request may draw
+// Pages already fetched, oldest first: backspacing in the search, or going back a page, draws them at once.
+// Forgotten after a minute, and whenever an item is saved, deleted or restored (admin.js sends pf:inventory-changed).
+const pageCache = new Map();
+const PAGE_TTL = 60_000, PAGE_MAX = 60;
+let listAbort = null;    // the list request in flight; a newer one cancels it
+document.addEventListener("pf:inventory-changed", () => pageCache.clear());
 let stats = null;        // totals for the tiles, markets and types
 let statsLoading = null;
 let statsFailed = false;
@@ -40,6 +46,7 @@ const listParams = () => ({ q: inv.q, market: inv.market, type: inv.type, has: i
 
 function resetInventory() {
   items = []; total = 0; listLoaded = false; stats = null; statsLoading = null; statsFailed = false; listSeq++;
+  pageCache.clear(); listAbort?.abort(); listAbort = null;
   selected.clear();
   $("inv-body").replaceChildren();
 }
@@ -165,8 +172,21 @@ async function loadList() {
   card.setAttribute("aria-busy", "true");
   if (!listLoaded) skeleton();
   saveInventory();
+  const params = { ...listParams(), per: inv.per, page: inv.page };
+  const key = JSON.stringify(params);
+  listAbort?.abort();
+  listAbort = null;
   try {
-    const r = await call("inventory_list", { ...listParams(), per: inv.per, page: inv.page });
+    let r = pageCache.get(key);
+    if (r && Date.now() - r.at < PAGE_TTL) r = r.data;
+    else {
+      const abort = listAbort = new AbortController();
+      r = await call("inventory_list", params, false, abort.signal);
+      if (listAbort === abort) listAbort = null;
+      pageCache.delete(key);
+      pageCache.set(key, { data: r, at: Date.now() });
+      while (pageCache.size > PAGE_MAX) pageCache.delete(pageCache.keys().next().value);
+    }
     if (seq !== listSeq) return;
     items = r.items || [];
     total = Number(r.total) || 0;
@@ -180,7 +200,7 @@ async function loadList() {
     }
     renderRows();
   } catch (e) {
-    if (seq !== listSeq) return;
+    if (seq !== listSeq || e.name === "AbortError") return;
     if (e.status === 401 || e.status === 403) return failed(e, () => {});
     listLoaded = false;
     messageRow("Couldn't load the inventory", e.message, "Try again", () => loadList());
@@ -343,7 +363,7 @@ $("iq").addEventListener("input", () => {
   $("iq-x").hidden = !$("iq").value;
   clearTimeout(searchTimer);
   if (typedQuery() === inv.q) return;
-  searchTimer = setTimeout(() => { if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }, 200);
+  searchTimer = setTimeout(() => { if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }, 150);
 });
 $("iq").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); if (typedQuery() !== inv.q) setList({ q: typedQuery() }); }

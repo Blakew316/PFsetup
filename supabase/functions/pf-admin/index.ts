@@ -18,7 +18,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const CORS = { "Access-Control-Allow-Origin": "https://blakew316.github.io", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+const CORS = { "Access-Control-Allow-Origin": "https://blakew316.github.io", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin",
+  // Browsers keep the permission this long (Chrome caps it at 2 hours); without it they ask again after 5 seconds,
+  // an extra round trip in front of nearly every search.
+  "Access-Control-Max-Age": "86400" };
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const CODE_DAYS = 7;
 const DOWNLOADS = "https://blakew316.github.io/PFsetup/downloads/";
@@ -276,12 +279,13 @@ async function inventory(b: any): Promise<Response | null> {
     if (words.length) {
       // A search: pf_inventory_find ranks the matches as a person expects while typing (names starting with
       // what was typed first, A to Z; see the pf_inventory_ranked_search migration).
+      // p_cols: the database builds only these columns (whole rows were ten times the size).
+      const cols = (exporting ? INV_EXPORT : INV_LIST).split(",").map((c) => c.trim());
       const { data, error } = await db.rpc("pf_inventory_find", {
         p_words: words, p_market: String(b.market ?? ""), p_type: String(b.type ?? ""), p_has: String(b.has ?? ""),
-        p_sort: sortKey, p_asc: asc, p_limit: per, p_offset: page * per,
+        p_sort: sortKey, p_asc: asc, p_limit: per, p_offset: page * per, p_cols: cols,
       });
       if (error) return reply(500, { error: error.message });
-      const cols = (exporting ? INV_EXPORT : INV_LIST).split(",").map((c) => c.trim());
       // deno-lint-ignore no-explicit-any
       const items = (data?.items ?? []).map((r: any) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
       return reply(200, { items, total: Number(data?.total) || 0, page, per, sort: sortKey, dir: asc ? "asc" : "desc" });
